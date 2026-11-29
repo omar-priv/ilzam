@@ -57,7 +57,7 @@ public final class Motivation {
 
     // ------------------------------------------------------------- المخزون
 
-    private static final String[] LOST = {
+    private static final String[] LOST_MSGS = {
             "إنت مش فاقد الشغف — إنت بس تعبان من كتر ما فكرت بالبداية. {dream} ما بينبنى بالتفكير.",
             "الشغف ما بيجي قبل الشغل، بيجي بعد أول ١٠ دقايق. جرّب وشوف.",
             "اليوم اللي بتحس فيه إنك مالك خلق، هو بالضبط اليوم اللي بيفرق. {dream} بستناك.",
@@ -72,7 +72,7 @@ public final class Motivation {
             "تذكّر ليش بلّشت: {dream}. إرجع لهاد السطر واقرأه مرة تانية."
     };
 
-    private static final String[] START = {
+    private static final String[] START_MSGS = {
             "أول ١٠ دقايق هي كل المعركة. إبدأ وخلّي {dream} يقرب.",
             "ما بدك تكون متحمس — بدك تكون موجود. إنت هلق موجود.",
             "كل دقيقة هون بتقربك من {dream}. ما في دقيقة ضايعة.",
@@ -90,7 +90,7 @@ public final class Motivation {
             "إنت على بعد ٢٥ دقيقة من إحساس إنك مش متأخر."
     };
 
-    private static final String[] CLEAN = {
+    private static final String[] CLEAN_MSGS = {
             "جلسة نظيفة ١٠٠٪ — هيك بتنبنى {dream}، مش بالكلام.",
             "ما خرجت ولا مرة. هالشي مو صدفة، هاد قرار.",
             "وقتك ومجهودك رجعوا لك، و{dream} قرب خطوة.",
@@ -224,11 +224,11 @@ public final class Motivation {
         boolean hard = roast && tone != TONE_CALM;
         switch (cat) {
             case START:
-                return START;
+                return START_MSGS;
             case CLEAN:
-                return CLEAN;
+                return CLEAN_MSGS;
             case LOST:
-                return LOST;
+                return LOST_MSGS;
             case ESCAPE:
                 return hard ? ESCAPE_ROAST : ESCAPE_SOFT;
             case DIRTY:
@@ -238,7 +238,7 @@ public final class Motivation {
             case FAILED:
                 return hard ? FAILED_ROAST : FAILED_SOFT;
             default:
-                return LOST;
+                return LOST_MSGS;
         }
     }
 
