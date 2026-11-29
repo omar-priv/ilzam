@@ -526,7 +526,7 @@ private struct SessionDetailView: View {
                         Text("المراجعة").font(.headline)
                         Text("أنهيت المطلوب: \(answer(session.qDone))")
                         Text("فهمت الدرس: \(answer(session.qUnderstood))")
-                        Text("احتجت وقت زيادة: \(answer(session.qMoreTimeTime))")
+                        Text("احتجت وقت زيادة: \(answer(session.qMoreTime))")
                         if !session.reason.isEmpty { Text("السبب: \(session.reason)") }
                     }
                     if !session.note.isEmpty { Text("ملاحظتك: \(session.note)") }
