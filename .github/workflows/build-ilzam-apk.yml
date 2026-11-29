@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ilzam-apk-${{ github.ref }}
@@ -70,10 +70,24 @@ jobs:
           test -s "تطبيق الدراسه/app/build/outputs/apk/debug/app-debug.apk"
           ls -lh "تطبيق الدراسه/app/build/outputs/apk/debug/app-debug.apk"
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ilzam-apk
           path: "تطبيق الدراسه/app/build/outputs/apk/debug/app-debug.apk"
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish public GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          cp "تطبيق الدراسه/app/build/outputs/apk/debug/app-debug.apk" "Ilzam-v1.0.0.apk"
+          sha256sum "Ilzam-v1.0.0.apk" > "Ilzam-v1.0.0.apk.sha256"
+          gh release create "v1.0.0" \
+            "Ilzam-v1.0.0.apk" \
+            "Ilzam-v1.0.0.apk.sha256" \
+            --target "${GITHUB_SHA}" \
+            --title "Ilzam v1.0.0" \
+            --notes "First public build of Ilzam. This is a CI-generated Android DEBUG APK for initial public testing, not a Play Store production-signed release. Install manually and grant only the permissions you understand. SHA-256 checksum is attached for verification."
