@@ -23,7 +23,6 @@
             android:paddingEnd="22dp"
             android:paddingBottom="44dp">
 
-            <!-- الهوية -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -61,6 +60,53 @@
                     android:textSize="10sp" />
             </LinearLayout>
 
+            <!-- جلسة شغّالة -->
+            <LinearLayout
+                android:id="@+id/activeCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_card"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.24"
+                    android:text="SESSION RUNNING"
+                    android:textColor="@color/accent"
+                    android:textSize="9sp" />
+
+                <TextView
+                    android:id="@+id/activeLine"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="—"
+                    android:textColor="@color/text"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/activeGo"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_btn_ghost"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="ارجع للجلسة"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
@@ -71,7 +117,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="22dp"
                 android:fontFamily="monospace"
                 android:letterSpacing="0.3"
                 android:text="TODAY"
@@ -92,15 +138,15 @@
                     android:includeFontPadding="false"
                     android:text="0"
                     android:textColor="@color/text"
-                    android:textSize="72sp"
+                    android:textSize="68sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginBottom="16dp"
                     android:layout_gravity="bottom"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginBottom="14dp"
                     android:fontFamily="sans-serif"
                     android:text="دقيقة"
                     android:textColor="@color/dim"
@@ -122,27 +168,27 @@
                 android:textColor="@color/dim"
                 android:textSize="12sp" />
 
-            <!-- السلسلة والكسر -->
+            <!-- ثلاث بطاقات -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="20dp"
                 android:orientation="horizontal">
 
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_card"
                     android:orientation="vertical"
-                    android:padding="14dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
-                        android:letterSpacing="0.22"
+                        android:letterSpacing="0.2"
                         android:text="STREAK"
                         android:textColor="@color/dim"
                         android:textSize="9sp" />
@@ -155,17 +201,38 @@
                         android:includeFontPadding="false"
                         android:text="0"
                         android:textColor="@color/text"
-                        android:textSize="34sp"
+                        android:textSize="30sp"
                         android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
 
                     <TextView
-                        android:id="@+id/streakSub"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif"
-                        android:text="أيام متواصلة"
+                        android:fontFamily="monospace"
+                        android:letterSpacing="0.2"
+                        android:text="POINTS"
                         android:textColor="@color/dim"
-                        android:textSize="11sp" />
+                        android:textSize="9sp" />
+
+                    <TextView
+                        android:id="@+id/points"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-condensed"
+                        android:includeFontPadding="false"
+                        android:text="0"
+                        android:textColor="@color/text"
+                        android:textSize="30sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -174,14 +241,14 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_card"
                     android:orientation="vertical"
-                    android:padding="14dp">
+                    android:padding="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
-                        android:letterSpacing="0.22"
-                        android:text="BREAKS"
+                        android:letterSpacing="0.2"
+                        android:text="VIOLATIONS"
                         android:textColor="@color/dim"
                         android:textSize="9sp" />
 
@@ -193,18 +260,71 @@
                         android:includeFontPadding="false"
                         android:text="0"
                         android:textColor="@color/text"
-                        android:textSize="34sp"
+                        android:textSize="30sp"
                         android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- التحدي -->
+            <LinearLayout
+                android:id="@+id/chalCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/breaksSub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:letterSpacing="0.2"
+                        android:text="7-DAY CHALLENGE"
+                        android:textColor="@color/accent"
+                        android:textSize="9sp" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/chalLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif"
-                        android:text="كسر للقفل"
+                        android:text="—"
                         android:textColor="@color/dim"
                         android:textSize="11sp" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/chalStrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal" />
+
+                <TextView
+                    android:id="@+id/chalStart"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_btn_ghost"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="ابدأ تحدي ٧ أيام"
+                    android:textColor="@color/text"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <!-- الإجراء الأساسي -->
@@ -212,41 +332,82 @@
                 android:id="@+id/start"
                 android:layout_width="match_parent"
                 android:layout_height="58dp"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_btn_primary"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:letterSpacing="0.02"
-                android:text="صوّر مكتبك وابدأ الجلسة"
+                android:text="ابدأ جلسة"
                 android:textColor="@color/bg"
                 android:textSize="16sp" />
 
-            <!-- قفل السوشال -->
+            <!-- القفل -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
+                android:layout_marginTop="26dp"
                 android:fontFamily="monospace"
                 android:letterSpacing="0.3"
                 android:text="SOCIAL LOCK"
                 android:textColor="@color/accent"
                 android:textSize="10sp" />
 
-            <TextView
+            <LinearLayout
+                android:id="@+id/schedCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:fontFamily="sans-serif"
-                android:text="اقفل السوشال لحالك بدون ما تفتح جلسة. الوقت يمشي حتى لو سكّرت التطبيق."
-                android:textColor="@color/dim"
-                android:textSize="12sp" />
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="قفل مجدول"
+                        android:textColor="@color/text"
+                        android:textSize="13.5sp" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:letterSpacing="0.14"
+                        android:text="MANAGE →"
+                        android:textColor="@color/accent"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/schedLine"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:fontFamily="sans-serif"
+                    android:text="—"
+                    android:textColor="@color/dim"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
                 android:orientation="horizontal">
 
                 <TextView
@@ -304,12 +465,11 @@
                 android:textColor="@color/dim"
                 android:textSize="12sp" />
 
-            <!-- تنبيه خدمة القفل -->
             <LinearLayout
                 android:id="@+id/a11yCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="14dp"
                 android:background="@drawable/bg_card"
                 android:clickable="true"
                 android:focusable="true"
@@ -330,40 +490,21 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="إضغط هون، دور على «إلزام — قفل السوشال»، وفعّلها. بدونها القفل ما بيحجب ولا تطبيق."
+                    android:text="إضغط هون، دور على «إلزام — قفل السوشال»، وفعّلها. بدونها القفل ما بيحجب ولا تطبيق، والخروج ما بينكشف فورًا."
                     android:textColor="@color/dim"
                     android:textSize="12sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:fontFamily="monospace"
-                    android:letterSpacing="0.16"
-                    android:text="OPEN SETTINGS →"
-                    android:textColor="@color/accent"
-                    android:textSize="10sp" />
             </LinearLayout>
 
             <!-- الإثبات -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
+                android:layout_marginTop="26dp"
                 android:fontFamily="monospace"
                 android:letterSpacing="0.3"
                 android:text="PROOF"
                 android:textColor="@color/accent"
                 android:textSize="10sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:fontFamily="sans-serif"
-                android:text="صور مكتبك اليوم. ما تحفظ شي بالسحابة، كل شي على جهازك."
-                android:textColor="@color/dim"
-                android:textSize="12sp" />
 
             <LinearLayout
                 android:id="@+id/proofStrip"
@@ -376,33 +517,47 @@
                 android:id="@+id/proofEmpty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:fontFamily="sans-serif"
                 android:text="ما في صور اليوم. أول جلسة بتبدأ بصورة."
                 android:textColor="@color/dim"
                 android:textSize="12sp" />
 
-            <!-- التذييل -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="30dp"
+                android:layout_marginTop="28dp"
                 android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/openLog"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
-                    android:layout_marginEnd="8dp"
+                    android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_btn_ghost"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:text="السجل الكامل"
+                    android:text="السجل"
                     android:textColor="@color/text"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/openStats"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_ghost"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="إحصائيات"
+                    android:textColor="@color/text"
+                    android:textSize="12.5sp" />
 
                 <TextView
                     android:id="@+id/openSettings"
@@ -414,21 +569,20 @@
                     android:focusable="true"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:text="الإعدادات"
+                    android:text="إعدادات"
                     android:textColor="@color/text"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="26dp"
+                android:layout_marginTop="24dp"
                 android:fontFamily="monospace"
                 android:letterSpacing="0.18"
-                android:text="ILZAM · V1.0"
+                android:text="ILZAM · V2.0"
                 android:textColor="@color/line"
-                android:textSize="9sp"
-                android:fadingEdge="horizontal" />
+                android:textSize="9sp" />
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

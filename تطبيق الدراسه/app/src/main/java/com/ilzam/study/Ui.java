@@ -2,11 +2,14 @@ package com.ilzam.study;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.TextView;
 
 /**
  * هوية بصرية واحدة لكل التطبيق: خلفية حبر داكنة، ورق كريمي، ووميض قرمزي واحد.
@@ -75,5 +78,23 @@ public final class Ui {
         int m = minutes % 60;
         if (m == 0) return h + " ساعة";
         return h + " س " + m + " د";
+    }
+
+    /** شريحة اختيار موحّدة: قرمزي لمّا تكون مختارة، إطار رقيق لمّا لا. */
+    public static TextView chip(Activity a, String text, float sizeSp) {
+        TextView t = new TextView(a);
+        t.setText(text);
+        t.setGravity(Gravity.CENTER);
+        t.setTextSize(sizeSp);
+        t.setTypeface(bodyMed());
+        t.setBackgroundResource(R.drawable.chip_state);
+        t.setTextColor(new ColorStateList(
+                new int[][]{{android.R.attr.state_selected}, {}},
+                new int[]{BG, TEXT}));
+        t.setPadding(dp(a, 8), 0, dp(a, 8), 0);
+        t.setClickable(true);
+        t.setFocusable(true);
+        t.setSingleLine(true);
+        return t;
     }
 }

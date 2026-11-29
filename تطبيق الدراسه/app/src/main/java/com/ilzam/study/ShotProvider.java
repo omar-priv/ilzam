@@ -13,18 +13,30 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 /**
- * مزوّد بسيط يعطي تطبيق الكاميرا مكانًا يكتب فيه الصورة (بدون FileProvider من AndroidX).
+ * يخدم ملفات التطبيق لتطبيق الكاميرا (صورة) وللمشاركة (نسخة احتياطية).
+ * مسارات: content://com.ilzam.study.shots/<اسم الصورة>  و  .../backup/<اسم الملف>
  */
 public class ShotProvider extends ContentProvider {
 
     public static final String AUTH = "com.ilzam.study.shots";
 
     public static Uri uriFor(Context c, String name) {
-        return new Uri.Builder()
-                .scheme("content")
-                .authority(AUTH)
-                .appendPath(name)
-                .build();
+        return new Uri.Builder().scheme("content").authority(AUTH).appendPath(name).build();
+    }
+
+    public static Uri backupUri(Context c, String name) {
+        return new Uri.Builder().scheme("content").authority(AUTH)
+                .appendPath("backup").appendPath(name).build();
+    }
+
+    private File resolve(Uri uri) {
+        java.util.List<String> seg = uri.getPathSegments();
+        if (seg.size() >= 2 && "backup".equals(seg.get(0))) {
+            File d = Backup.dir(getContext());
+            return new File(d, seg.get(1));
+        }
+        String name = uri.getLastPathSegment();
+        return new File(Photos.dir(getContext()), name == null ? "" : name);
     }
 
     @Override
@@ -34,14 +46,15 @@ public class ShotProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        String p = uri.getLastPathSegment();
+        if (p != null && p.toLowerCase().endsWith(".zip")) return "application/zip";
         return "image/jpeg";
     }
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection,
                         String[] selectionArgs, String sortOrder) {
-        String name = uri.getLastPathSegment();
-        File f = new File(Photos.dir(getContext()), name == null ? "" : name);
+        File f = resolve(uri);
         String[] cols = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
         MatrixCursor mc = new MatrixCursor(cols, 1);
         mc.addRow(new Object[]{f.getName(), f.length()});
@@ -65,8 +78,9 @@ public class ShotProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        String name = uri.getLastPathSegment();
-        File f = new File(Photos.dir(getContext()), name == null ? "" : name);
+        File f = resolve(uri);
+        File parent = f.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
         return ParcelFileDescriptor.open(f,
                 ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_READ_WRITE);
     }

@@ -11,7 +11,10 @@ import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** الشاشة اللي تطلع فوق التطبيق المحجوب. */
+/**
+ * الشاشة اللي تطلع فوق التطبيق المحجوب.
+ * بالوضع الصارم ما في إلغاء إطلاقًا؛ بغيره إلغاء بضغط ٥ ثواني وبينحسب كسر + دين.
+ */
 public class LockActivity extends Activity {
 
     public static final String EXTRA_BLOCKED = "blocked";
@@ -22,6 +25,7 @@ public class LockActivity extends Activity {
     private TextView cancelBlock;
     private long holdAt = 0L;
     private boolean stopped = false;
+    private boolean strict = false;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -59,9 +63,14 @@ public class LockActivity extends Activity {
         Ui.chrome(this);
         Ui.keepAwake(this);
 
+        Store s = Store.get(this);
+        strict = s.strictNow();
+
         clock = findViewById(R.id.clock);
         cancelBlock = findViewById(R.id.cancelBlock);
         TextView appName = findViewById(R.id.appName);
+        TextView subject = findViewById(R.id.subject);
+        TextView strictTag = findViewById(R.id.strict);
 
         String pkg = getIntent().getStringExtra(EXTRA_BLOCKED);
         if (pkg != null && !pkg.isEmpty()) {
@@ -73,31 +82,47 @@ public class LockActivity extends Activity {
             }
         }
 
+        Store.Active a = s.active();
+        if (a != null && a.subject != null && !a.subject.isEmpty()) {
+            String line = a.subject + (a.lesson == null || a.lesson.isEmpty() ? "" : " · " + a.lesson);
+            subject.setText(line);
+            subject.setVisibility(View.VISIBLE);
+        }
+
+        if (strict) {
+            strictTag.setVisibility(View.VISIBLE);
+            cancelBlock.setText("الوضع الصارم — القفل ما بينفتح");
+            cancelBlock.setTextColor(Ui.DIM);
+            cancelBlock.setAlpha(0.6f);
+        } else {
+            cancelBlock.setOnTouchListener((v, e) -> {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        holdAt = System.currentTimeMillis();
+                        h.removeCallbacks(holdTick);
+                        h.post(holdTick);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        h.removeCallbacks(holdTick);
+                        if (!stopped) cancelBlock.setText("إضغط 5 ثواني لإلغاء القفل");
+                        return true;
+                    default:
+                        return true;
+                }
+            });
+        }
+
         findViewById(R.id.goStudy).setOnClickListener(v -> {
+            // رجوع لشاشة الدراسة: صفّرنا منطقة الأمان حتى المحاولة الجاية تنحسب فورًا
+            Store.get(this).resetEscapeThrottle();
             Intent i = new Intent(this, HomeActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startActivity(i);
             finish();
         });
 
-        cancelBlock.setOnTouchListener((v, e) -> {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    holdAt = System.currentTimeMillis();
-                    h.removeCallbacks(holdTick);
-                    h.post(holdTick);
-                    return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    h.removeCallbacks(holdTick);
-                    if (!stopped) cancelBlock.setText("إضغط 5 ثواني لإلغاء القفل");
-                    return true;
-                default:
-                    return true;
-            }
-        });
-
-        clock.setText(Ui.clock(Store.get(this).lockLeft()));
+        clock.setText(Ui.clock(s.lockLeft()));
     }
 
     @Override
@@ -117,7 +142,7 @@ public class LockActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // الرجوع مقفول: الشاشة تختفي بس لما يخلص القفل أو تكسره بالضغط المطوّل
+        // الرجوع مقفول: الشاشة تختفي بس لما يخلص القفل
     }
 
     @Override
@@ -134,8 +159,9 @@ public class LockActivity extends Activity {
         Store s = Store.get(this);
         int lost = Math.max(1, (int) (s.lockLeft() / 60000L));
         s.addBreak(lost);
+        s.violation("كسر القفل بالضغط المطول", 10);
         s.unlock();
-        Toast.makeText(this, "انكسر القفل — انحسبت عليك", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "انكسر القفل — +10 دقائق دين على الجلسة الجاية", Toast.LENGTH_LONG).show();
         finish();
     }
 }

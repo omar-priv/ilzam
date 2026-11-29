@@ -3,7 +3,6 @@ package com.ilzam.study;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -19,16 +18,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** أرشيف الإثبات: كل جلسة بصورة، مرتبة بالأيام. */
+/** أرشيف الإثبات: كل جلسة بمادتها وصورتها، مرتبة بالأيام. */
 public class ProofActivity extends Activity {
 
     private LinearLayout list;
+    private Store store;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         setContentView(R.layout.activity_proof);
         Ui.chrome(this);
+        store = Store.get(this);
 
         findViewById(R.id.back).setOnClickListener(v -> finish());
         list = findViewById(R.id.list);
@@ -36,8 +37,8 @@ public class ProofActivity extends Activity {
     }
 
     private void build() {
-        Store s = Store.get(this);
-        List<Store.Rec> all = new ArrayList<>(s.recs());
+        list.removeAllViews();
+        List<Store.Rec> all = new ArrayList<>(store.recs());
         Collections.sort(all, new Comparator<Store.Rec>() {
             @Override
             public int compare(Store.Rec a, Store.Rec b) {
@@ -45,19 +46,15 @@ public class ProofActivity extends Activity {
             }
         });
 
-        int totalMin = 0;
-        for (Store.Rec r : all) if (!r.failed) totalMin += r.doneMin;
-
         TextView stats = findViewById(R.id.stats);
-        stats.setText(all.size() + " جلسة · " + Ui.span(totalMin) + " إجمالًا · أفضل سلسلة "
-                + s.bestStreak() + " يوم · " + s.breaks() + " كسر للقفل");
+        stats.setText(all.size() + " جلسة · " + Ui.span(store.totalMinutes())
+                + " إجمالًا · أفضل سلسلة " + store.bestStreak() + " يوم");
 
         if (all.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("ما في جلسات بعد. أول صورة لمكتبك بتبدأ السجل.");
             empty.setTextColor(Ui.DIM);
             empty.setTextSize(13);
-            empty.setTypeface(Ui.body());
             empty.setLineSpacing(Ui.dp(this, 3), 1f);
             list.addView(empty);
             return;
@@ -66,16 +63,16 @@ public class ProofActivity extends Activity {
         Map<String, List<Store.Rec>> byDay = new LinkedHashMap<>();
         for (Store.Rec r : all) {
             String k = r.date == null ? "" : r.date;
-            if (!byDay.containsKey(k)) byDay.put(k, new ArrayList<>());
+            if (!byDay.containsKey(k)) byDay.put(k, new ArrayList<Store.Rec>());
             byDay.get(k).add(r);
         }
 
         int shown = 0;
         for (Map.Entry<String, List<Store.Rec>> e : byDay.entrySet()) {
-            if (shown > 120) break;
+            if (shown > 150) break;
 
             int dayMin = 0;
-            for (Store.Rec r : e.getValue()) if (!r.failed) dayMin += r.doneMin;
+            for (Store.Rec r : e.getValue()) if (r.finished && !r.failed) dayMin += r.doneMin;
 
             LinearLayout head = new LinearLayout(this);
             head.setOrientation(LinearLayout.HORIZONTAL);
@@ -87,9 +84,8 @@ public class ProofActivity extends Activity {
             label.setTextColor(Ui.TEXT);
             label.setTextSize(13);
             label.setTypeface(Ui.bodyMed());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            label.setLayoutParams(lp);
+            label.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             head.addView(label);
 
             TextView sum = new TextView(this);
@@ -100,7 +96,6 @@ public class ProofActivity extends Activity {
             head.addView(sum);
 
             list.addView(head);
-
             for (Store.Rec r : e.getValue()) {
                 list.addView(row(r));
                 shown++;
@@ -119,19 +114,16 @@ public class ProofActivity extends Activity {
         rlp.bottomMargin = Ui.dp(this, 6);
         row.setLayoutParams(rlp);
 
-        String photoName = r.photo2 != null && !r.photo2.isEmpty() ? r.photo2 : r.photo;
-        Bitmap bmp = Photos.load(this, photoName, 180);
+        String shot = (r.photoEnd != null && !r.photoEnd.isEmpty()) ? r.photoEnd : r.photo;
+        Bitmap bmp = Photos.load(this, shot, 180);
 
         ImageView iv = new ImageView(this);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56));
         ilp.setMarginEnd(Ui.dp(this, 12));
         iv.setLayoutParams(ilp);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (bmp != null) {
-            iv.setImageBitmap(bmp);
-        } else {
-            iv.setBackgroundColor(0xFF221E19);
-        }
+        if (bmp != null) iv.setImageBitmap(bmp);
+        else iv.setBackgroundColor(0xFF221E19);
         row.addView(iv);
 
         LinearLayout col = new LinearLayout(this);
@@ -140,23 +132,41 @@ public class ProofActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView t1 = new TextView(this);
-        t1.setText(Store.hourLabel(r.start) + "  ·  "
-                + (r.failed ? "فاشلة" : Ui.span(r.doneMin)));
+        String title = r.subject == null || r.subject.isEmpty() ? "دراسة" : r.subject;
+        if (r.lesson != null && !r.lesson.isEmpty()) title += " — " + r.lesson;
+        t1.setText(title);
         t1.setTextColor(r.failed ? Ui.DANGER : Ui.TEXT);
         t1.setTextSize(13);
         t1.setTypeface(Ui.bodyMed());
+        t1.setSingleLine(true);
         col.addView(t1);
 
+        StringBuilder meta = new StringBuilder();
+        meta.append(Store.hourLabel(r.start)).append(" · ");
+        meta.append(r.failed ? "فاشلة" : Ui.span(r.doneMin));
+        if (r.exits > 0) meta.append(" · خروج ").append(r.exits);
+        if (r.finished && !r.failed && r.exits >= 3) meta.append(" · ما بتحسب للسلسلة");
+        if (r.tampered) meta.append(" · تلاعب بالساعة");
+        if (r.guardOff > 0) meta.append(" · قفل مطفي");
+
         TextView t2 = new TextView(this);
-        String meta = "خطط " + Ui.span(r.plannedMin);
-        if (r.exits > 0) meta += " · خرجت " + r.exits;
-        if (r.photo2 != null && !r.photo2.isEmpty()) meta += " · صورة تأكيد";
-        t2.setText(meta);
+        t2.setText(meta.toString());
         t2.setTextColor(Ui.DIM);
-        t2.setTextSize(11);
-        t2.setTypeface(Ui.body());
+        t2.setTextSize(10.5f);
         t2.setPadding(0, Ui.dp(this, 3), 0, 0);
         col.addView(t2);
+
+        if (r.qDone > 0) {
+            TextView t3 = new TextView(this);
+            String q = "أنهى المطلوب: " + (r.qDone == 1 ? "نعم" : "لا")
+                    + " · فهم: " + (r.qUnder == 1 ? "نعم" : r.qUnder == 2 ? "لا" : "؟");
+            if (r.reason != null && !r.reason.isEmpty()) q += " · " + r.reason;
+            t3.setText(q);
+            t3.setTextColor(Ui.DIM);
+            t3.setTextSize(10);
+            t3.setPadding(0, Ui.dp(this, 2), 0, 0);
+            col.addView(t3);
+        }
 
         row.addView(col);
 
@@ -168,7 +178,7 @@ public class ProofActivity extends Activity {
         row.addView(mark);
 
         if (bmp != null) {
-            final String name = photoName;
+            final String name = shot;
             final String caption = Store.dayLabel(r.date) + " · " + Store.hourLabel(r.start);
             iv.setOnClickListener(v -> showPhoto(name, caption));
         }
@@ -183,7 +193,8 @@ public class ProofActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundResource(R.drawable.bg_card);
-        box.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        int p = Ui.dp(this, 10);
+        box.setPadding(p, p, p, p);
 
         ImageView iv = new ImageView(this);
         iv.setAdjustViewBounds(true);
@@ -193,7 +204,7 @@ public class ProofActivity extends Activity {
 
         TextView t = new TextView(this);
         t.setText(caption);
-        t.setTextColor(Color.parseColor("#9B9182"));
+        t.setTextColor(Ui.DIM);
         t.setTextSize(11);
         t.setTypeface(Ui.mono());
         t.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));

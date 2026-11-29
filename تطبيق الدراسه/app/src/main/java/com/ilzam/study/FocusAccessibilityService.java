@@ -7,10 +7,24 @@ import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
- * يقرأ اسم التطبيق اللي فتحته؛ إذا القفل شغّال والتطبيق ضمن المحجوب،
- * يفتح شاشة القفل فوقه فورًا.
+ * قلب الحماية:
+ * ١) لمّا تفتح تطبيق محجوب → شاشة القفل فورًا.
+ * ٢) ولمّا تطلع من شاشة الدراسة لتطبيق تاني أثناء الجلسة → الخروج ينحسب فورًا (مو بعد ما ينتهي الوقت).
+ *
+ * حدود الحماية: الخدمة بتشتغل بصلاحية المستخدم، وإذا عطّلها بتنطفي — التطبيق بيكشف هالشي ويسجّله.
  */
 public class FocusAccessibilityService extends AccessibilityService {
+
+    /** باكجات نظام ما بتنحسب خروج. */
+    private static final String[] IGNORE = {
+            "com.android.systemui",
+            "android",
+            "com.android.settings",
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller"
+    };
+
+    private static final long ESCAPE_THROTTLE_MS = 15000L;
 
     private String lastPkg = "";
     private long lastLaunch = 0L;
@@ -26,6 +40,22 @@ public class FocusAccessibilityService extends AccessibilityService {
         if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
 
         Store s = Store.get(this);
+        s.setLastForeground(pkg);
+
+        for (String ig : IGNORE) {
+            if (ig.equals(pkg)) return;
+        }
+        if (s.isCamera(pkg)) return;
+
+        Store.Active a = s.active();
+        boolean running = a != null && s.sessionLeft() > 0L;
+
+        // ١) هروب فوري من شاشة الدراسة
+        if (running) {
+            s.recordEscape("فتح " + appName(pkg) + " أثناء الجلسة", ESCAPE_THROTTLE_MS);
+        }
+
+        // ٢) حجب التطبيق إذا القفل شغّال (يدوي أو مجدول)
         if (!s.isLocked()) return;
         if (s.lockLeft() < 4000L) return;
         if (!s.isBlocked(pkg)) return;
@@ -34,6 +64,7 @@ public class FocusAccessibilityService extends AccessibilityService {
         if (pkg.equals(lastPkg) && now - lastLaunch < 2500L) return;
         lastPkg = pkg;
         lastLaunch = now;
+        s.countBlock();
 
         Intent i = new Intent(this, LockActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
@@ -44,6 +75,17 @@ public class FocusAccessibilityService extends AccessibilityService {
         try {
             startActivity(i);
         } catch (Exception ignored) {
+        }
+    }
+
+    private String appName(String pkg) {
+        try {
+            android.content.pm.ApplicationInfo ai =
+                    getPackageManager().getApplicationInfo(pkg, 0);
+            CharSequence l = getPackageManager().getApplicationLabel(ai);
+            return l == null ? pkg : l.toString();
+        } catch (Exception e) {
+            return pkg;
         }
     }
 

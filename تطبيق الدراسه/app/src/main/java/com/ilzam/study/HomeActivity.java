@@ -3,58 +3,65 @@ package com.ilzam.study;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.util.List;
 
-/** الشاشة الرئيسية: حالة اليوم، السلسلة، القفل، وصور الإثبات. */
+/** الرئيسية: اليوم، الجلسة الحيّة، التحدي، القفل، والإثبات. */
 public class HomeActivity extends Activity {
 
     private static final int REQ_SHOT = 41;
 
     private final Handler h = new Handler(Looper.getMainLooper());
+    private Store store;
 
     private TextView date;
     private TextView minutes;
     private TextView goalLine;
     private TextView streak;
-    private TextView streakSub;
+    private TextView points;
     private TextView breaks;
-    private TextView breaksSub;
     private TextView lockLine;
+    private TextView schedLine;
     private TextView proofEmpty;
+    private TextView chalLabel;
+    private TextView chalStart;
+    private TextView activeLine;
     private LinearLayout proofStrip;
+    private LinearLayout chalStrip;
     private View a11yCard;
+    private View activeCard;
     private Bar bar;
 
     private String pendingShot;
     private int pendingMin = 25;
+    private String pendingSubject = "";
+    private String pendingLesson = "";
+    private boolean pendingStrict = false;
+    private boolean reviewShowing = false;
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
-            updateLockLine();
+            tickUi();
             h.postDelayed(this, 1000L);
         }
     };
@@ -64,31 +71,52 @@ public class HomeActivity extends Activity {
         super.onCreate(b);
         setContentView(R.layout.activity_home);
         Ui.chrome(this);
+
+        store = Store.get(this);
+        store.sanitize(this);
+        store.dropStale();
         Notify.channels(this);
-        Alarms.schedule(this);
+        Alarms.rescheduleAll(this);
 
         date = findViewById(R.id.date);
         minutes = findViewById(R.id.minutes);
         goalLine = findViewById(R.id.goalLine);
         streak = findViewById(R.id.streak);
-        streakSub = findViewById(R.id.streakSub);
+        points = findViewById(R.id.points);
         breaks = findViewById(R.id.breaks);
-        breaksSub = findViewById(R.id.breaksSub);
         lockLine = findViewById(R.id.lockLine);
+        schedLine = findViewById(R.id.schedLine);
         proofEmpty = findViewById(R.id.proofEmpty);
         proofStrip = findViewById(R.id.proofStrip);
+        chalStrip = findViewById(R.id.chalStrip);
+        chalLabel = findViewById(R.id.chalLabel);
+        chalStart = findViewById(R.id.chalStart);
+        activeCard = findViewById(R.id.activeCard);
+        activeLine = findViewById(R.id.activeLine);
         a11yCard = findViewById(R.id.a11yCard);
         bar = findViewById(R.id.bar);
 
-        findViewById(R.id.start).setOnClickListener(v -> chooseMinutes());
+        findViewById(R.id.start).setOnClickListener(v -> startSheet());
         findViewById(R.id.lock30).setOnClickListener(v -> startLock(30));
         findViewById(R.id.lock60).setOnClickListener(v -> startLock(60));
         findViewById(R.id.lock120).setOnClickListener(v -> startLock(120));
         findViewById(R.id.openLog).setOnClickListener(v ->
                 startActivity(new Intent(this, ProofActivity.class)));
+        findViewById(R.id.openStats).setOnClickListener(v ->
+                startActivity(new Intent(this, StatsActivity.class)));
         findViewById(R.id.openSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.schedCard).setOnClickListener(v ->
+                startActivity(new Intent(this, ScheduleActivity.class)));
+        activeCard.setOnClickListener(v -> openSession());
+        findViewById(R.id.activeGo).setOnClickListener(v -> openSession());
         a11yCard.setOnClickListener(v -> FocusAccessibilityService.openSettings(this));
+
+        chalStart.setOnClickListener(v -> {
+            store.startChallenge();
+            refresh();
+            toast("تحدي ٧ أيام بدأ — " + store.challengeNeed() + " دقيقة باليوم");
+        });
 
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -102,8 +130,16 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        reviewShowing = false;
+        Store.Rec recovered = store.recoverIfExpired();
+        if (recovered != null) {
+            toast("خلصت جلسة أثناء غيابك — انحسبت كاملة");
+        } else if (store.detectSilentKill(120000L)) {
+            toast("انقطع التطبيق أثناء الجلسة — انحسبت مخالفة، والوقت محسوب");
+        }
         refresh();
         h.post(ticker);
+        h.postDelayed(this::showPendingReview, 600L);
     }
 
     @Override
@@ -112,70 +148,107 @@ public class HomeActivity extends Activity {
         h.removeCallbacks(ticker);
     }
 
-    // ------------------------------------------------------------------ state
+    // ---------------------------------------------------------------- عرض
 
     private void refresh() {
-        Store s = Store.get(this);
         date.setText(Store.dayLabel(Store.dayKey()));
 
-        int done = s.minutesToday();
-        int goal = s.goal();
+        int done = store.minutesToday();
+        int goal = store.goal();
         minutes.setText(String.valueOf(done));
         bar.setProgress(goal > 0 ? done / (float) goal : 0f);
+        goalLine.setText(goal > done
+                ? "باقي " + (goal - done) + " دقيقة على هدف اليوم · " + Ui.span(goal)
+                : "الهدف مكتمل · " + Ui.span(done) + " اليوم");
 
-        if (goal > done) {
-            goalLine.setText("باقي " + (goal - done) + " دقيقة على هدف اليوم · " + Ui.span(goal));
-        } else {
-            goalLine.setText("الهدف مكتمل · " + Ui.span(done) + " اليوم");
-        }
-
-        int st = s.streak();
-        streak.setText(String.valueOf(st));
-        streakSub.setText(st == 1 ? "يوم واحد متواصل" : "أيام متواصلة");
-
-        breaks.setText(String.valueOf(s.breaks()));
-        breaksSub.setText(s.breakMinutes() > 0
-                ? "كسر · " + Ui.span(s.breakMinutes()) + " ضايعة"
-                : "كسر للقفل");
+        streak.setText(String.valueOf(store.streak()));
+        points.setText(String.valueOf(store.points()));
+        breaks.setText(String.valueOf(store.attempts()));
 
         a11yCard.setVisibility(FocusAccessibilityService.enabled(this) ? View.GONE : View.VISIBLE);
 
+        refreshChallenge();
         buildProof();
-        updateLockLine();
+        tickUi();
     }
 
-    private void updateLockLine() {
-        Store s = Store.get(this);
-        if (lockLine == null) return;
-        if (s.isLocked()) {
-            lockLine.setText("مقفل — باقي " + Ui.clock(s.lockLeft()) + "  ·  "
-                    + s.blockedCount() + " تطبيق محجوب");
-            lockLine.setTextColor(Ui.ACCENT);
-        } else if (s.blockedCount() == 0) {
-            lockLine.setText("ما في تطبيقات محددة. إفتح «الإعدادات ← التطبيقات المحجوبة».");
-            lockLine.setTextColor(Ui.WARN);
-        } else {
-            lockLine.setText("جاهز · " + s.blockedCount() + " تطبيق محجوب");
-            lockLine.setTextColor(Ui.DIM);
+    private void refreshChallenge() {
+        chalStrip.removeAllViews();
+        String start = store.challengeStart();
+        boolean on = store.challengeOn() && !start.isEmpty();
+
+        if (!on) {
+            chalStart.setVisibility(View.VISIBLE);
+            chalLabel.setText("٧ أيام · حد أدنى " + store.challengeNeed() + " دقيقة باليوم");
+            for (int i = 0; i < 7; i++) {
+                TextView cell = new TextView(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                        Ui.dp(this, 34), 1f);
+                lp.setMarginEnd(i < 6 ? Ui.dp(this, 6) : 0);
+                cell.setLayoutParams(lp);
+                cell.setBackgroundResource(R.drawable.bg_btn_ghost);
+                cell.setGravity(Gravity.CENTER);
+                cell.setText("·");
+                cell.setTextColor(Ui.LINE);
+                cell.setTextSize(11);
+                cell.setTypeface(Ui.mono());
+                chalStrip.addView(cell);
+            }
+            return;
+        }
+
+        chalStart.setVisibility(View.GONE);
+        int[] cells = store.challengeCells();
+        int doneDays = store.challengeDoneDays();
+        chalLabel.setText(doneDays + " من ٧ · "
+                + (store.debt() > 0 ? store.debt() + " د دين" : "كمّل"));
+
+        for (int i = 0; i < 7; i++) {
+            TextView cell = new TextView(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    Ui.dp(this, 34), 1f);
+            lp.setMarginEnd(i < 6 ? Ui.dp(this, 6) : 0);
+            cell.setLayoutParams(lp);
+            cell.setGravity(Gravity.CENTER);
+            cell.setText(Store.shortDay(Store.addDays(start, i)));
+            cell.setTextSize(9.5f);
+            cell.setTypeface(Ui.mono());
+            cell.setSingleLine(true);
+
+            if (cells[i] == 1) {
+                cell.setBackgroundResource(R.drawable.bg_btn_primary);
+                cell.setTextColor(Ui.BG);
+            } else if (cells[i] == 3) {
+                cell.setBackgroundResource(R.drawable.chip_state);
+                cell.setTextColor(Ui.ACCENT);
+            } else if (cells[i] == 2) {
+                cell.setBackgroundResource(R.drawable.bg_btn_ghost);
+                cell.setTextColor(Ui.LINE);
+            } else {
+                cell.setBackgroundResource(R.drawable.bg_btn_ghost);
+                cell.setTextColor(Ui.DANGER);
+            }
+            chalStrip.addView(cell);
         }
     }
 
     private void buildProof() {
         proofStrip.removeAllViews();
-        Store s = Store.get(this);
-        List<Store.Rec> today = s.todayRecs();
+        List<Store.Rec> today = store.todayRecs();
         int shown = 0;
         for (Store.Rec r : today) {
-            if (r.photo == null || r.photo.isEmpty()) continue;
-            Bitmap bmp = Photos.load(this, r.photo, 220);
+            String shot = (r.photoEnd != null && !r.photoEnd.isEmpty()) ? r.photoEnd : r.photo;
+            if (shot == null || shot.isEmpty()) continue;
+            Bitmap bmp = Photos.load(this, shot, 220);
             if (bmp == null) continue;
 
             FrameLayout cell = new FrameLayout(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 74), Ui.dp(this, 74));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72));
             lp.setMarginEnd(Ui.dp(this, 8));
             cell.setLayoutParams(lp);
             cell.setBackgroundResource(R.drawable.bg_card);
-            cell.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
+            int p2 = Ui.dp(this, 2);
+            cell.setPadding(p2, p2, p2, p2);
 
             ImageView iv = new ImageView(this);
             iv.setLayoutParams(new FrameLayout.LayoutParams(
@@ -186,34 +259,103 @@ public class HomeActivity extends Activity {
 
             if (r.failed) {
                 TextView tag = new TextView(this);
-                tag.setText("X");
+                tag.setText("✕");
                 tag.setTextColor(Color.WHITE);
                 tag.setBackgroundColor(0xCCE5573F);
-                tag.setTextSize(10);
+                tag.setTextSize(9);
                 tag.setGravity(Gravity.CENTER);
                 tag.setTypeface(Ui.mono());
-                FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(
-                        Ui.dp(this, 16), Ui.dp(this, 16), Gravity.END | Gravity.TOP);
-                tag.setLayoutParams(tp);
+                tag.setLayoutParams(new FrameLayout.LayoutParams(
+                        Ui.dp(this, 15), Ui.dp(this, 15), Gravity.END | Gravity.TOP));
                 cell.addView(tag);
             }
 
-            final String name = r.photo;
-            cell.setOnClickListener(v -> showPhoto(name, "صورة الجلسة · " + Store.hourLabel(r.start)));
+            final String name = shot;
+            final String caption = Store.hourLabel(r.start) + " · " + Ui.span(r.doneMin);
+            cell.setOnClickListener(v -> showPhoto(name, caption));
             proofStrip.addView(cell);
             shown++;
         }
-
         proofEmpty.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
     }
 
-    private void startLock(int minutes) {
-        Store s = Store.get(this);
-        s.lock(minutes);
-        updateLockLine();
-        toast("السوشال مقفل " + Ui.span(minutes));
+    private void tickUi() {
+        Store.Active a = store.active();
+        if (a != null) {
+            long left = store.sessionLeft();
+            if (left > 0L) {
+                activeCard.setVisibility(View.VISIBLE);
+                String subj = a.subject == null || a.subject.isEmpty() ? "دراسة" : a.subject;
+                activeLine.setText("باقي " + Ui.clock(left) + " · " + subj
+                        + (a.strict ? " · صارم" : "") + " · خروج " + a.exits);
+            } else {
+                activeCard.setVisibility(View.GONE);
+            }
+        } else {
+            activeCard.setVisibility(View.GONE);
+        }
 
-        if (s.blockedCount() == 0) {
+        Store.Win w = store.currentWindow();
+        if (w != null) {
+            schedLine.setText("شغّال هلق — باقي " + Ui.clock(store.lockLeft())
+                    + " · " + Store.winLabel(w));
+            schedLine.setTextColor(Ui.ACCENT);
+        } else {
+            List<Store.Win> ws = store.windows();
+            if (ws.isEmpty()) {
+                schedLine.setText("ما في جدول. ضيف نافذة (مثلًا ٧–١٠ مساءً كل يوم).");
+                schedLine.setTextColor(Ui.DIM);
+            } else {
+                Store.Win f = ws.get(0);
+                String label = f.label == null || f.label.isEmpty() ? "قفل" : f.label;
+                schedLine.setText(ws.size() + " نافذة · " + label + " " + Store.winLabel(f)
+                        + " · " + Store.daysLabel(f.days));
+                schedLine.setTextColor(Ui.DIM);
+            }
+        }
+
+        if (store.manualLocked()) {
+            lockLine.setText("مقفل يدويًا — باقي " + Ui.clock(store.lockLeft())
+                    + "  ·  " + store.blockedLabel());
+            lockLine.setTextColor(Ui.ACCENT);
+        } else if (store.blockedCount() == 0) {
+            lockLine.setText("ما في تطبيقات محددة. إفتح «الإعدادات ← التطبيقات المحجوبة».");
+            lockLine.setTextColor(Ui.WARN);
+        } else {
+            lockLine.setText("جاهز · " + store.blockedLabel()
+                    + (store.strictNow() ? " · وضع صارم" : ""));
+            lockLine.setTextColor(Ui.DIM);
+        }
+    }
+
+    private void showPendingReview() {
+        if (reviewShowing) return;
+        String pending = store.pendingReview();
+        if (pending.isEmpty()) return;
+        Store.Rec r = store.byId(pending);
+        if (r == null) {
+            store.clearPendingReview();
+            return;
+        }
+        reviewShowing = true;
+        Review.show(this, r, () -> {
+            store.clearPendingReview();
+            reviewShowing = false;
+            refresh();
+        });
+    }
+
+    // ---------------------------------------------------------------- جلسة
+
+    private void openSession() {
+        startActivity(new Intent(this, SessionActivity.class));
+    }
+
+    private void startLock(int m) {
+        store.lock(m);
+        tickUi();
+        toast("السوشال مقفل " + Ui.span(m));
+        if (store.blockedCount() == 0) {
             new AlertDialog.Builder(this)
                     .setTitle("ما في تطبيقات محددة")
                     .setMessage("القفل شغّال، بس ما رح يحجب شي لحد ما تختار تطبيقات السوشال.")
@@ -224,92 +366,179 @@ public class HomeActivity extends Activity {
         }
     }
 
-    // --------------------------------------------------------------- session
+    private void startSheet() {
+        List<String> subjects = store.subjects();
+        final String[] chosen = {subjects.isEmpty() ? "دراسة" : subjects.get(0)};
+        final boolean[] strict = {false};
+        final int[] chosenMin = {25};
 
-    private void chooseMinutes() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Ui.dp(this, 22), Ui.dp(this, 22), Ui.dp(this, 22), Ui.dp(this, 14));
-        box.setBackgroundResource(R.drawable.bg_card);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(Ui.dp(this, 22), Ui.dp(this, 20), Ui.dp(this, 22), Ui.dp(this, 18));
+        content.setBackgroundResource(R.drawable.bg_card);
 
         TextView mono = new TextView(this);
-        mono.setText("SESSION LENGTH");
+        mono.setText("NEW SESSION");
         mono.setTextSize(10);
         mono.setLetterSpacing(0.3f);
         mono.setTypeface(Ui.mono());
         mono.setTextColor(Ui.ACCENT);
-        box.addView(mono);
+        content.addView(mono);
 
         TextView title = new TextView(this);
-        title.setText("قدّيش رح تدرس؟");
+        title.setText("شنو رح تدرس؟");
         title.setTextSize(21);
         title.setTypeface(Ui.bodyMed());
         title.setTextColor(Ui.TEXT);
-        title.setPadding(0, Ui.dp(this, 10), 0, 0);
-        box.addView(title);
+        title.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 12));
+        content.addView(title);
 
-        TextView note = new TextView(this);
-        note.setText("قبل ما يبدأ العدّ، التطبيق بيطلب صورة لمكتبك. هاي الصورة إثباتك اليوم.");
-        note.setTextSize(12.5f);
-        note.setLineSpacing(Ui.dp(this, 2), 1f);
-        note.setTextColor(Ui.DIM);
-        note.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 18));
-        box.addView(note);
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        final LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        for (String sub : subjects) {
+            TextView c = Ui.chip(this, sub, 12f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 40));
+            lp.setMarginEnd(Ui.dp(this, 6));
+            c.setLayoutParams(lp);
+            c.setSelected(sub.equals(chosen[0]));
+            c.setOnClickListener(v -> {
+                chosen[0] = sub;
+                for (int i = 0; i < chips.getChildCount(); i++) {
+                    View ch = chips.getChildAt(i);
+                    ch.setSelected(ch == v);
+                }
+            });
+            chips.addView(c);
+        }
+        hsv.addView(chips);
+        content.addView(hsv);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        box.addView(row);
+        EditText lesson = new EditText(this);
+        lesson.setHint("الدرس / الوحدة / الصفحة");
+        lesson.setSingleLine(true);
+        lesson.setBackgroundResource(R.drawable.bg_btn_ghost);
+        lesson.setTextColor(Ui.TEXT);
+        lesson.setHintTextColor(Ui.DIM);
+        lesson.setTextSize(13f);
+        int pad = Ui.dp(this, 12);
+        lesson.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 46));
+        llp.topMargin = Ui.dp(this, 10);
+        lesson.setLayoutParams(llp);
+        content.addView(lesson);
 
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+        TextView durLabel = new TextView(this);
+        durLabel.setText("المدة");
+        durLabel.setTextSize(10);
+        durLabel.setLetterSpacing(0.24f);
+        durLabel.setTypeface(Ui.mono());
+        durLabel.setTextColor(Ui.DIM);
+        durLabel.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 8));
+        content.addView(durLabel);
+
+        LinearLayout durs = new LinearLayout(this);
+        durs.setOrientation(LinearLayout.HORIZONTAL);
         int[] mins = {25, 45, 60, 90};
         for (int i = 0; i < mins.length; i++) {
-            TextView chip = new TextView(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 54), 1f);
-            if (i < mins.length - 1) lp.setMarginEnd(Ui.dp(this, 8));
-            chip.setLayoutParams(lp);
-            chip.setBackgroundResource(R.drawable.bg_btn_ghost);
-            chip.setGravity(Gravity.CENTER);
-            chip.setText(mins[i] + " د");
-            chip.setTextColor(Ui.TEXT);
-            chip.setTypeface(Ui.bodyMed());
-            chip.setTextSize(14);
             final int m = mins[i];
-            chip.setOnClickListener(v -> {
-                dialog.dismiss();
-                shoot(m);
+            TextView c = Ui.chip(this, m + " د", 13f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
+            if (i < mins.length - 1) lp.setMarginEnd(Ui.dp(this, 6));
+            c.setLayoutParams(lp);
+            c.setSelected(m == chosenMin[0]);
+            c.setOnClickListener(v -> {
+                chosenMin[0] = m;
+                for (int k = 0; k < durs.getChildCount(); k++) {
+                    durs.getChildAt(k).setSelected(durs.getChildAt(k) == v);
+                }
             });
-            row.addView(chip);
+            durs.addView(c);
         }
+        content.addView(durs);
+
+        TextView strictChip = Ui.chip(this, "الوضع الصارم", 12f);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+        slp.topMargin = Ui.dp(this, 14);
+        strictChip.setLayoutParams(slp);
+        content.addView(strictChip);
+
+        TextView strictNote = new TextView(this);
+        strictNote.setTextSize(11.5f);
+        strictNote.setLineSpacing(Ui.dp(this, 2), 1f);
+        strictNote.setTextColor(Ui.DIM);
+        strictNote.setPadding(0, Ui.dp(this, 6), 0, 0);
+        strictNote.setText("ما بتقدر تستسلم قبل نص الوقت، وكل محاولة تنحسب.");
+        content.addView(strictNote);
+
+        strictChip.setOnClickListener(v -> {
+            strict[0] = !strict[0];
+            strictChip.setSelected(strict[0]);
+            strictNote.setTextColor(strict[0] ? Ui.ACCENT : Ui.DIM);
+        });
+
+        if (store.debt() > 0) {
+            TextView debt = new TextView(this);
+            debt.setText("عليك " + Math.min(20, store.debt())
+                    + " دقائق دين — بتنضاف تلقائيًا على هاي الجلسة.");
+            debt.setTextSize(11.5f);
+            debt.setTextColor(Ui.WARN);
+            debt.setPadding(0, Ui.dp(this, 10), 0, 0);
+            content.addView(debt);
+        }
+
+        TextView go = new TextView(this);
+        go.setText("صوّر وابدأ");
+        go.setGravity(Gravity.CENTER);
+        go.setTextSize(15);
+        go.setTypeface(Ui.bodyMed());
+        go.setTextColor(Ui.BG);
+        go.setBackgroundResource(R.drawable.bg_btn_primary);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
+        glp.topMargin = Ui.dp(this, 18);
+        go.setLayoutParams(glp);
+        content.addView(go);
 
         TextView cancel = new TextView(this);
         cancel.setText("إلغاء");
         cancel.setTextColor(Ui.DIM);
         cancel.setTextSize(12);
         cancel.setGravity(Gravity.CENTER);
-        cancel.setPadding(0, Ui.dp(this, 16), 0, 0);
+        cancel.setPadding(0, Ui.dp(this, 12), 0, 0);
+        content.addView(cancel);
+
+        ScrollView sc = new ScrollView(this);
+        sc.addView(content);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setView(sc).create();
+
         cancel.setOnClickListener(v -> dialog.dismiss());
-        box.addView(cancel);
+        go.setOnClickListener(v -> {
+            dialog.dismiss();
+            pendingSubject = chosen[0];
+            pendingLesson = lesson.getText() == null ? "" : lesson.getText().toString().trim();
+            pendingStrict = strict[0];
+            shoot(chosenMin[0]);
+        });
 
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0x00000000));
-            dialog.getWindow().setLayout(
-                    getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 44),
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+            int wpx = getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 40);
+            int hpx = (int) (getResources().getDisplayMetrics().heightPixels * 0.86f);
+            dialog.getWindow().setLayout(wpx, hpx);
         }
     }
 
     private void shoot(int minutes) {
         pendingMin = minutes;
         pendingShot = Photos.newName();
-        Uri target = ShotProvider.uriFor(this, pendingShot);
-
-        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-        i.putExtra(MediaStore.EXTRA_OUTPUT, target);
-        i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        i.setClipData(ClipData.newRawUri("shot", target));
         try {
-            startActivityForResult(i, REQ_SHOT);
+            startActivityForResult(Capture.intent(this, pendingShot), REQ_SHOT);
         } catch (Exception e) {
             pendingShot = null;
             toast("ما لقيت تطبيق كاميرا على الجهاز");
@@ -325,13 +554,12 @@ public class HomeActivity extends Activity {
         pendingShot = null;
         if (name == null) return;
 
-        File f = Photos.file(this, name);
-        boolean ok = f.exists() && f.length() > 0L;
-
+        boolean ok = res == RESULT_OK && Capture.saved(this, name);
         if (!ok && data != null && data.getExtras() != null) {
             Object o = data.getExtras().get("data");
             if (o instanceof Bitmap) {
-                try (FileOutputStream out = new FileOutputStream(f)) {
+                try (java.io.FileOutputStream out =
+                             new java.io.FileOutputStream(Photos.file(this, name))) {
                     ((Bitmap) o).compress(Bitmap.CompressFormat.JPEG, 90, out);
                     ok = true;
                 } catch (Exception ignored) {
@@ -340,17 +568,20 @@ public class HomeActivity extends Activity {
         }
 
         if (!ok) {
-            toast(res == RESULT_OK ? "الصورة ما انحفظت، جرّب مرة ثانية" : "ما في صورة — الجلسة ما بتبدأ بدونها");
+            toast("ما في صورة — الجلسة ما بتبدأ بدونها");
             return;
         }
 
         Intent s = new Intent(this, SessionActivity.class);
         s.putExtra(SessionActivity.EXTRA_MIN, pendingMin);
         s.putExtra(SessionActivity.EXTRA_PHOTO, name);
+        s.putExtra(SessionActivity.EXTRA_SUBJECT, pendingSubject);
+        s.putExtra(SessionActivity.EXTRA_LESSON, pendingLesson);
+        s.putExtra(SessionActivity.EXTRA_STRICT, pendingStrict);
         startActivity(s);
     }
 
-    // ------------------------------------------------------------------ photo
+    // ---------------------------------------------------------------- صورة
 
     private void showPhoto(String name, String caption) {
         Bitmap bmp = Photos.load(this, name, 1400);
@@ -361,7 +592,8 @@ public class HomeActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundResource(R.drawable.bg_card);
-        box.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        int p = Ui.dp(this, 10);
+        box.setPadding(p, p, p, p);
 
         ImageView iv = new ImageView(this);
         iv.setAdjustViewBounds(true);
@@ -379,9 +611,7 @@ public class HomeActivity extends Activity {
 
         AlertDialog d = new AlertDialog.Builder(this).setView(box).create();
         d.show();
-        if (d.getWindow() != null) {
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(0x00000000));
-        }
+        if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(new ColorDrawable(0));
     }
 
     private void toast(String m) {
