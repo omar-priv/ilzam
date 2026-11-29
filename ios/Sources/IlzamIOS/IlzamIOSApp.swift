@@ -525,7 +525,7 @@ private struct SessionDetailView: View {
                         Text("المراجعة").font(.headline)
                         Text("أنهيت المطلوب: \(answer(session.qDone))")
                         Text("فهمت الدرس: \(answer(session.qUnderstood))")
-                        Text("احتجت وقت زيادة: \(answer(session.qMoreTime))")
+                        Text("احتجت وقت زيادة: \(answer(session.qMoreTimeTime))")
                         if !session.reason.isEmpty { Text("السبب: \(session.reason)") }
                     }
                     if !session.note.isEmpty { Text("ملاحظتك: \(session.note)") }
@@ -900,7 +900,7 @@ private struct ReviewView: View {
         .onAppear {
             qDone = session.qDone
             qUnderstood = session.qUnderstood
-            qMore = session.qMore
+            qMore = session.qMoreTime
             reason = session.reason
             note = session.note
         }
