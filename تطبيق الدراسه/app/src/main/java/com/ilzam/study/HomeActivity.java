@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -103,6 +104,7 @@ public class HomeActivity extends Activity {
         bar = findViewById(R.id.bar);
 
         findViewById(R.id.start).setOnClickListener(v -> startSheet());
+        findViewById(R.id.lostCard).setOnClickListener(v -> lostDialog());
         findViewById(R.id.lock30).setOnClickListener(v -> startLock(30));
         findViewById(R.id.lock60).setOnClickListener(v -> startLock(60));
         findViewById(R.id.lock120).setOnClickListener(v -> startLock(120));
@@ -173,6 +175,14 @@ public class HomeActivity extends Activity {
 
     private void refresh() {
         date.setText(Store.dayLabel(Store.dayKey()));
+
+        // عنوان بطاقة «مالي خلق» مربوط بالحلم
+        TextView lostTitle = findViewById(R.id.lostTitle);
+        if (lostTitle != null) {
+            lostTitle.setText(store.hasDream()
+                    ? "مالي خلق؟ " + store.dream() + " بستناك"
+                    : "مالي خلق أبدأ");
+        }
 
         int done = store.minutesToday();
         int goal = store.goal();
@@ -309,7 +319,9 @@ public class HomeActivity extends Activity {
             if (left > 0L) {
                 activeCard.setVisibility(View.VISIBLE);
                 String subj = a.subject == null || a.subject.isEmpty() ? "دراسة" : a.subject;
-                activeLine.setText("باقي " + Ui.clock(left) + " · " + subj
+                activeLine.setText(store.isPaused()
+                        ? "موقوف · " + subj + " · ارجع للدراسة"
+                        : "باقي " + Ui.clock(left) + " · " + subj
                         + (a.strict ? " · صارم" : "") + " · خروج " + a.exits);
             } else {
                 activeCard.setVisibility(View.GONE);
@@ -482,26 +494,47 @@ public class HomeActivity extends Activity {
         durLabel.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 8));
         content.addView(durLabel);
 
-        LinearLayout durs = new LinearLayout(this);
-        durs.setOrientation(LinearLayout.HORIZONTAL);
-        int[] mins = {25, 45, 60, 90};
-        for (int i = 0; i < mins.length; i++) {
-            final int m = mins[i];
-            TextView c = Ui.chip(this, m + " د", 13f);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
-            if (i < mins.length - 1) lp.setMarginEnd(Ui.dp(this, 6));
-            c.setLayoutParams(lp);
-            c.setSelected(m == chosenMin[0]);
-            c.setOnClickListener(v -> {
-                chosenMin[0] = m;
-                for (int k = 0; k < durs.getChildCount(); k++) {
-                    durs.getChildAt(k).setSelected(durs.getChildAt(k) == v);
-                }
-                upd.run();
-            });
-            durs.addView(c);
+        final java.util.List<TextView> durChips = new java.util.ArrayList<>();
+        final int[][] durRows = {{10, 15, 25}, {45, 60, 90}};
+        for (int r = 0; r < durRows.length; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            if (r > 0) {
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = Ui.dp(this, 6);
+                row.setLayoutParams(rlp);
+            }
+            for (int i = 0; i < durRows[r].length; i++) {
+                final int m = durRows[r][i];
+                TextView c = Ui.chip(this, m + " د", 13f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f);
+                if (i < durRows[r].length - 1) lp.setMarginEnd(Ui.dp(this, 6));
+                c.setLayoutParams(lp);
+                c.setTag(m);
+                c.setSelected(m == chosenMin[0]);
+                c.setOnClickListener(v -> {
+                    chosenMin[0] = m;
+                    for (TextView t : durChips) {
+                        t.setSelected(t.getTag() instanceof Integer
+                                && ((Integer) t.getTag()) == m);
+                    }
+                    upd.run();
+                });
+                durChips.add(c);
+                row.addView(c);
+            }
+            content.addView(row);
         }
-        content.addView(durs);
+
+        TextView customDur = Ui.chip(this, "وقت مخصص", 12.5f);
+        LinearLayout.LayoutParams cdlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+        cdlp.topMargin = Ui.dp(this, 6);
+        customDur.setLayoutParams(cdlp);
+        content.addView(customDur);
+        customDur.setOnClickListener(v -> customDuration(chosenMin, durChips, customDur, upd));
 
         TextView strictChip = Ui.chip(this, "الوضع الصارم", 12f);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -573,6 +606,162 @@ public class HomeActivity extends Activity {
         Anim.stagger(content, 30L, 30L);
         Anim.press(go);
         Anim.press(cancel);
+    }
+
+    private void customDuration(final int[] chosenMin, final java.util.List<TextView> chips,
+                                final TextView custom, final Runnable upd) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 20);
+        box.setPadding(pad, pad, pad, Ui.dp(this, 8));
+
+        TextView title = new TextView(this);
+        title.setText("وقت مخصص");
+        title.setTextSize(17);
+        title.setTypeface(Ui.bodyMed());
+        title.setTextColor(Ui.TEXT);
+        box.addView(title);
+
+        TextView hint = new TextView(this);
+        hint.setText("من 1 لـ 360 دقيقة. اكتب المدة اللي بتناسبك.");
+        hint.setTextSize(11.5f);
+        hint.setTextColor(Ui.DIM);
+        hint.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
+        box.addView(hint);
+
+        final EditText in = new EditText(this);
+        in.setInputType(InputType.TYPE_CLASS_NUMBER);
+        in.setText(String.valueOf(chosenMin[0]));
+        in.setTextSize(17f);
+        in.setTypeface(Ui.mono());
+        in.setGravity(Gravity.CENTER);
+        in.setTextColor(Ui.TEXT);
+        in.setBackgroundResource(R.drawable.bg_btn_ghost);
+        in.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        box.addView(in);
+
+        TextView ok = new TextView(this);
+        ok.setText("اعتمد المدة");
+        ok.setGravity(Gravity.CENTER);
+        ok.setTextSize(14);
+        ok.setTypeface(Ui.bodyMed());
+        ok.setTextColor(Ui.BG);
+        ok.setBackgroundResource(R.drawable.bg_btn_primary);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 50));
+        olp.topMargin = Ui.dp(this, 16);
+        ok.setLayoutParams(olp);
+        box.addView(ok);
+
+        TextView cancel = new TextView(this);
+        cancel.setText("إلغاء");
+        cancel.setTextColor(Ui.DIM);
+        cancel.setTextSize(12);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, Ui.dp(this, 12), 0, 0);
+        box.addView(cancel);
+
+        final AlertDialog d = new AlertDialog.Builder(this).setView(box).create();
+
+        ok.setOnClickListener(v -> {
+            String raw = in.getText() == null ? "" : in.getText().toString().trim();
+            int val;
+            try {
+                val = Integer.parseInt(raw);
+            } catch (Exception e) {
+                val = -1;
+            }
+            if (val < 1 || val > 360) {
+                in.setError("أدخل رقم من 1 لـ 360");
+                return;
+            }
+            chosenMin[0] = val;
+            for (TextView t : chips) t.setSelected(false);
+            custom.setText("مخصص · " + val + " د");
+            custom.setSelected(true);
+            upd.run();
+            d.dismiss();
+        });
+        cancel.setOnClickListener(v -> d.dismiss());
+        d.show();
+    }
+
+    /** «مالي خلق»: رسالة على الحلم + مقولة، وبعدها ١٠ دقايق لكسر الجمود. */
+    private void lostDialog() {
+        Motivation.Msg m = store.coach(Motivation.LOST);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 20);
+        box.setPadding(pad, pad, pad, Ui.dp(this, 8));
+
+        TextView tag = new TextView(this);
+        tag.setText("NO MOTIVATION");
+        tag.setTypeface(Ui.mono());
+        tag.setLetterSpacing(0.34f);
+        tag.setTextSize(9.5f);
+        tag.setTextColor(Ui.ACCENT);
+        box.addView(tag);
+
+        TextView title = new TextView(this);
+        title.setText("مالي خلق. تعال نحكي.");
+        title.setTextSize(18);
+        title.setTypeface(Ui.bodyMed());
+        title.setTextColor(Ui.TEXT);
+        title.setPadding(0, Ui.dp(this, 6), 0, 0);
+        box.addView(title);
+
+        TextView msg = new TextView(this);
+        msg.setText(m.text);
+        msg.setTextSize(14.5f);
+        msg.setLineSpacing(Ui.dp(this, 5), 1f);
+        msg.setTextColor(Ui.TEXT);
+        msg.setPadding(0, Ui.dp(this, 14), 0, 0);
+        box.addView(msg);
+
+        TextView dreamLine = new TextView(this);
+        dreamLine.setText("حلمك: " + store.dream());
+        dreamLine.setTextSize(11.5f);
+        dreamLine.setTextColor(Ui.DIM);
+        dreamLine.setPadding(0, Ui.dp(this, 10), 0, 0);
+        box.addView(dreamLine);
+
+        TextView go = new TextView(this);
+        go.setText("١٠ دقائق — ابدأ الآن");
+        go.setGravity(Gravity.CENTER);
+        go.setTextSize(14);
+        go.setTypeface(Ui.bodyMed());
+        go.setTextColor(Ui.BG);
+        go.setBackgroundResource(R.drawable.bg_btn_primary);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 50));
+        glp.topMargin = Ui.dp(this, 16);
+        go.setLayoutParams(glp);
+        box.addView(go);
+
+        TextView cancel = new TextView(this);
+        cancel.setText("بعدين");
+        cancel.setTextColor(Ui.DIM);
+        cancel.setTextSize(12);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, Ui.dp(this, 12), 0, 0);
+        box.addView(cancel);
+
+        final AlertDialog d = new AlertDialog.Builder(this).setView(box).create();
+        go.setOnClickListener(v -> {
+            d.dismiss();
+            quickStart(10);
+        });
+        cancel.setOnClickListener(v -> d.dismiss());
+        d.show();
+    }
+
+    private void quickStart(int minutes) {
+        List<String> subs = store.subjects();
+        pendingSubject = subs.isEmpty() ? "دراسة" : subs.get(0);
+        pendingLesson = "";
+        pendingStrict = false;
+        shoot(minutes);
     }
 
     private void shoot(int minutes) {

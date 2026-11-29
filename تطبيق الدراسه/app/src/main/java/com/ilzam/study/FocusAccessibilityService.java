@@ -8,14 +8,14 @@ import android.view.accessibility.AccessibilityEvent;
 
 /**
  * قلب الحماية:
- * ١) لمّا تفتح تطبيق محجوب → شاشة القفل فورًا.
- * ٢) ولمّا تطلع من شاشة الدراسة لتطبيق تاني أثناء الجلسة → الخروج ينحسب فورًا (مو بعد ما ينتهي الوقت).
+ * ١) لمّا تفتح تطبيق محجوب → الوقت يوقف فورًا + شاشة قفل.
+ * ٢) ولمّا تطلع من شاشة الدراسة لتطبيق تاني أثناء الجلسة → الخروج ينحسب فورًا.
  *
- * حدود الحماية: الخدمة بتشتغل بصلاحية المستخدم، وإذا عطّلها بتنطفي — التطبيق بيكشف هالشي ويسجّله.
+ * المسار الساخن مخفّف: كاش للتطبيقات المحجوبة والنوافذ (Store)، وتشخيص mكتوم ١.٥ ثانية،
+ * وبدون قراءة prefs ولا JSON على كل حدث — لأن هالشي كان يبطّئ ظهور شاشة القفل.
  */
 public class FocusAccessibilityService extends AccessibilityService {
 
-    /** باكجات نظام ما بتنحسب خروج. */
     private static final String[] IGNORE = {
             "com.android.systemui",
             "android",
@@ -28,12 +28,17 @@ public class FocusAccessibilityService extends AccessibilityService {
 
     private String lastPkg = "";
     private long lastLaunch = 0L;
+    private long lastBlockAt = 0L;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (event == null) return;
+        int type = event.getEventType();
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && type != AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             return;
         }
+
         CharSequence cs = event.getPackageName();
         if (cs == null) return;
         String pkg = cs.toString();
@@ -50,31 +55,38 @@ public class FocusAccessibilityService extends AccessibilityService {
         Store.Active a = s.active();
         boolean running = a != null && s.sessionLeft() > 0L;
 
-        // ١) هروب فوري من شاشة الدراسة
+        // ١) أي فتح لتطبيق محجوب أثناء الجلسة = خروج مسجّل (المحاسبة ما بتوقف)
         if (running) {
             s.recordEscape("فتح " + appName(pkg) + " أثناء الجلسة", ESCAPE_THROTTLE_MS);
         }
 
-        // ٢) حجب التطبيق إذا القفل شغّال (يدوي أو مجدول)
-        if (!s.isLocked()) return;
-        if (s.lockLeft() < 4000L) return;
-        if (!s.isBlocked(pkg)) return;
+        // ٢) تطبيق محجوب + قفل شغّال → أوقف الوقت فورًا + شاشة قفل
+        boolean locked = s.isLocked();
+        boolean blocked = s.isBlocked(pkg);
 
-        long now = System.currentTimeMillis();
-        if (pkg.equals(lastPkg) && now - lastLaunch < 2500L) return;
-        lastPkg = pkg;
-        lastLaunch = now;
-        s.countBlock();
+        if (locked && blocked && s.lockLeft() >= 3000L) {
+            // الإيقاف أولًا: حتى لو فتح الشاشة تأخّر، الوقت ما بيناكل
+            s.pauseSession();
 
-        Intent i = new Intent(this, LockActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        i.putExtra(LockActivity.EXTRA_BLOCKED, pkg);
-        try {
-            startActivity(i);
-        } catch (Exception ignored) {
+            long now = System.currentTimeMillis();
+            boolean sameQuick = pkg.equals(lastPkg) && now - lastLaunch < 1800L;
+            if (!sameQuick && now - lastBlockAt > 800L) {
+                lastPkg = pkg;
+                lastLaunch = now;
+                lastBlockAt = now;
+                s.countBlock();
+
+                Intent i = new Intent(this, LockActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                i.putExtra(LockActivity.EXTRA_BLOCKED, pkg);
+                try {
+                    startActivity(i);
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 

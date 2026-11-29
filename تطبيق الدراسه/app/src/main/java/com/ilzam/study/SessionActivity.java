@@ -65,6 +65,9 @@ public class SessionActivity extends Activity {
     private TextView doneClean;
     private TextView doneNote;
     private TextView doneStudent;
+    private TextView doneCoach;
+    private View coach;
+    private TextView coachText;
     private TextView cardTag;
     private TextView beforeLabel;
     private TextView afterLabel;
@@ -127,6 +130,9 @@ public class SessionActivity extends Activity {
             if (store.recordEscape("خروج من التطبيق أثناء الجلسة", 12000L)) {
                 refresh();
                 toast("انحسب خروج — ارجع للدراسة");
+                Store.Active cur = store.active();
+                pushCoach(cur != null && cur.exits >= 3
+                        ? Motivation.DIRTY : Motivation.ESCAPE);
             }
         }
     };
@@ -188,7 +194,33 @@ public class SessionActivity extends Activity {
         refresh();
         guardWasOn = FocusAccessibilityService.enabled(this);
         guardWarn.setVisibility(guardWasOn ? View.GONE : View.VISIBLE);
+
+        // رسالة البداية/الرجوع مرتبطة بالحلم
+        if (resumed && act.exits > 0) {
+            pushCoach(act.exits >= 3 ? Motivation.DIRTY : Motivation.ESCAPE);
+        } else {
+            pushCoach(Motivation.START);
+        }
     }
+
+    /** يحطّ رسالة الرسائل بشريط تحت عنوان الدرس (وتختفي بعد ١٥ ثانية). */
+    private Motivation.Msg pushCoach(int cat) {
+        if (store == null || coach == null || finished) return null;
+        Motivation.Msg m = store.coach(cat);
+        coachText.setText(m.text);
+        coach.setVisibility(View.VISIBLE);
+        Anim.fadeUp(coach, 80L);
+        h.removeCallbacks(hideCoach);
+        h.postDelayed(hideCoach, 15000L);
+        return m;
+    }
+
+    private final Runnable hideCoach = new Runnable() {
+        @Override
+        public void run() {
+            if (coach != null) coach.setVisibility(View.GONE);
+        }
+    };
 
     private void bind() {
         ring = findViewById(R.id.ring);
@@ -210,6 +242,9 @@ public class SessionActivity extends Activity {
         doneClean = findViewById(R.id.doneClean);
         doneNote = findViewById(R.id.doneNote);
         doneStudent = findViewById(R.id.doneStudent);
+        doneCoach = findViewById(R.id.doneCoach);
+        coach = findViewById(R.id.coach);
+        coachText = findViewById(R.id.coachText);
         cardTag = findViewById(R.id.cardTag);
         beforeLabel = findViewById(R.id.beforeLabel);
         afterLabel = findViewById(R.id.afterLabel);
@@ -319,7 +354,10 @@ public class SessionActivity extends Activity {
         super.onResume();
         shooting = false;
         if (!finished && store != null) {
+            // رجعنا للدراسة: الوقت يكمل من وين وقف (ويترتب عليه إعادة جدولة منبّه النهاية)
+            store.resumeSession();
             store.resetEscapeThrottle();
+            refresh();
             h.removeCallbacks(ringTick);
             h.removeCallbacks(slowTick);
             h.post(ringTick);
@@ -452,6 +490,7 @@ public class SessionActivity extends Activity {
         store.violation("تغيير ساعة الجهاز أثناء الجلسة", 10);
         toast("ساعة الجهاز تغيّرت — انحسبت مخالفة، الوقت محسوب من ساعة التشغيل");
         refresh();
+        pushCoach(Motivation.TAMPER);
     }
 
     private void logGuardOff() {
@@ -460,9 +499,11 @@ public class SessionActivity extends Activity {
         a.guardOff++;
         store.setActive(a);
         store.violation("تعطيل خدمة القفل أثناء الجلسة", 10);
+        Motivation.Msg warn = pushCoach(Motivation.TAMPER);
         new AlertDialog.Builder(this)
                 .setTitle("خدمة القفل انطفت")
-                .setMessage("انحسبت مخالفة. بدون الخدمة التطبيقات ما بتنحجب.\n"
+                .setMessage((warn == null ? "" : warn.text + "\n\n")
+                        + "انحسبت مخالفة. بدون الخدمة التطبيقات ما بتنحجب.\n"
                         + "رجّع تفعيل «إلزام — قفل السوشال» من إعدادات إمكانية الوصول.")
                 .setNegativeButton("لاحقًا", null)
                 .setPositiveButton("افتح الإعدادات",
@@ -539,6 +580,12 @@ public class SessionActivity extends Activity {
         }
 
         doneNote.setText(r.sysNote);
+
+        // رسالة نهاية الجلسة: إشادة نظيفة أو تقييم صريح
+        Motivation.Msg endMsg = store.coach(r.failed || !clean
+                ? Motivation.FAILED : Motivation.CLEAN);
+        doneCoach.setText(endMsg.text + "\n— حلمك: " + store.dream());
+        doneCoach.setVisibility(View.VISIBLE);
         if (r.note != null && !r.note.isEmpty()) {
             doneStudent.setText("ملاحظتك: " + r.note);
             doneStudent.setVisibility(View.VISIBLE);
@@ -556,6 +603,7 @@ public class SessionActivity extends Activity {
         Anim.popIn(photoRow, 200L);
         Anim.fadeUp(doneSub, 280L);
         Anim.fadeUp(doneNote, 340L);
+        Anim.fadeUp(doneCoach, 360L);
         Anim.fadeUp(doneStudent, 370L);
         Anim.fadeUp(endShot, 400L);
         Anim.fadeUp(findViewById(R.id.doneBtn), 460L);

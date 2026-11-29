@@ -73,6 +73,10 @@ public final class Store {
         public long wallStart = 0L;
         public boolean tampered = false;
         public int guardOff = 0;
+        /** إجمالي وقت الإيقاف (مللي، من ساعة التشغيل) */
+        public long pausedTotal = 0L;
+        /** وقت الإيقاف الحالي (elapsedRealtime) — 0 = شغّال */
+        public long pausedAt = 0L;
     }
 
     /** نافذة قفل مجدولة (يومية أو أيام محددة). */
@@ -307,6 +311,8 @@ public final class Store {
             a.wallStart = o.optLong("wallStart", 0L);
             a.tampered = o.optBoolean("tampered", false);
             a.guardOff = o.optInt("guardOff", 0);
+            a.pausedTotal = o.optLong("pausedTotal", 0L);
+            a.pausedAt = o.optLong("pausedAt", 0L);
             if (a.id.isEmpty()) return null;
             return a;
         } catch (Exception e) {
@@ -337,6 +343,8 @@ public final class Store {
             o.put("wallStart", a.wallStart);
             o.put("tampered", a.tampered);
             o.put("guardOff", a.guardOff);
+            o.put("pausedTotal", a.pausedTotal);
+            o.put("pausedAt", a.pausedAt);
             sp.edit().putString("active", o.toString()).apply();
         } catch (Exception ignored) {
         }
@@ -390,7 +398,8 @@ public final class Store {
     public Rec recoverIfExpired() {
         Active a = active();
         if (a == null) return null;
-        if (System.currentTimeMillis() >= a.endAt) return finishActive();
+        if (a.pausedAt > 0L) return null; // موقوف = الوقت ما بيمشي
+        if (sessionLeft(a) <= 0L) return finishActive();
         return null;
     }
 
@@ -402,18 +411,60 @@ public final class Store {
     }
 
     /**
-     * الوقت الباقي محسوب على ساعة تشغيل الجهاز (elapsedRealtime) — يعني تقديم أو تأخير
-     * ساعة الجهاز ما بينقص ولا بيزيد الجلسة.
+     * الوقت الباقي محسوب على ساعة تشغيل الجهاز (elapsedRealtime)، بدون وقت الإيقاف.
+     * يعني تقديم/تأخير ساعة الجهاز ما بينقص ولا بيزيد الجلسة.
      */
     public long sessionLeft() {
         Active a = active();
+        return a == null ? 0L : sessionLeft(a);
+    }
+
+    private long sessionLeft(Active a) {
         if (a == null) return 0L;
         long el = SystemClock.elapsedRealtime();
         if (a.elapsedStart <= 0L || el < a.elapsedStart) {
             return Math.max(0L, a.endAt - System.currentTimeMillis());
         }
-        long endElapsed = a.elapsedStart + a.plannedMin * 60000L;
-        return Math.max(0L, endElapsed - el);
+        long used = el - a.elapsedStart - Math.max(0L, a.pausedTotal);
+        if (a.pausedAt > 0L) {
+            used -= Math.max(0L, el - a.pausedAt);
+        }
+        return Math.max(0L, a.plannedMin * 60000L - used);
+    }
+
+    public boolean isPaused() {
+        Active a = active();
+        return a != null && a.pausedAt > 0L;
+    }
+
+    /**
+     * إيقاف مؤقت: يشتغل لما تفتح تطبيق محجوب — وقتك ما بيناكل وأنت برا الدراسة.
+     * بيرجع true إذا فعلاً ووقف.
+     */
+    public boolean pauseSession() {
+        Active a = active();
+        if (a == null || a.pausedAt > 0L) return false;
+        a.pausedAt = SystemClock.elapsedRealtime();
+        setActive(a);
+        return true;
+    }
+
+    /**
+     * رجوع للدراسة: نجمع وقت الإيقاف، نعيد حساب نهاية الجلسة على الساعة الحقيقية،
+     * ونعيد جدولة منبّه النهاية حتى ما تنقفل بالغلط.
+     */
+    public void resumeSession() {
+        Active a = active();
+        if (a == null || a.pausedAt <= 0L) return;
+        long el = SystemClock.elapsedRealtime();
+        a.pausedTotal += Math.max(0L, el - a.pausedAt);
+        a.pausedAt = 0L;
+        long left = sessionLeft(a);
+        a.endAt = System.currentTimeMillis() + left;
+        setActive(a);
+        if (left > 0L) {
+            Alarms.scheduleSessionEnd(context(), a.endAt);
+        }
     }
 
     public boolean sessionExpired() {
@@ -547,9 +598,16 @@ public final class Store {
     // ========================================================= تشخيص
 
     public void setLastForeground(String pkg) {
+        long now = System.currentTimeMillis();
+        if (pkg != null && pkg.equals(lastFgMemo) && now - lastFgAt < 1500L) return;
+        lastFgMemo = pkg;
+        lastFgAt = now;
         sp.edit().putString("lastFg", pkg == null ? "" : pkg)
-                .putLong("lastFgAt", System.currentTimeMillis()).apply();
+                .putLong("lastFgAt", now).apply();
     }
+
+    private String lastFgMemo = "";
+    private long lastFgAt = 0L;
 
     public String lastForeground() {
         return sp.getString("lastFg", "");
@@ -854,7 +912,7 @@ public final class Store {
     /** نافذة مجدولة فعّالة هلق. */
     public Win currentWindow() {
         long now = System.currentTimeMillis();
-        for (Win w : windows()) {
+        for (Win w : winList()) {
             if (inWindow(w, now)) return w;
         }
         return null;
@@ -863,7 +921,6 @@ public final class Store {
     public boolean windowActive() {
         return currentWindow() != null;
     }
-
     public boolean isLocked() {
         return manualLocked() || windowActive();
     }
@@ -950,6 +1007,20 @@ public final class Store {
     }
 
     public List<Win> windows() {
+        return new ArrayList<>(winList());
+    }
+
+    /** قائمة النوافذ من الكاش (بدون نسخ) — للمسار الساخن في خدمة الحجب */
+    private List<Win> winList() {
+        long now = System.currentTimeMillis();
+        if (winCache == null || now - winCacheAt > 1000L) {
+            winCache = readWindows();
+            winCacheAt = now;
+        }
+        return winCache;
+    }
+
+    private List<Win> readWindows() {
         List<Win> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(sp.getString("windows", "[]"));
@@ -973,6 +1044,8 @@ public final class Store {
     }
 
     public void saveWindows(List<Win> list) {
+        winCache = new ArrayList<>(list);
+        winCacheAt = System.currentTimeMillis();
         JSONArray a = new JSONArray();
         try {
             for (Win w : list) {
@@ -1006,7 +1079,12 @@ public final class Store {
 
     // ========================================================= التطبيقات المحجوبة
 
-    public Set<String> blocked() {
+    /** كاش في الذاكرة — القراءة من الـ prefs على كل حدث كانت تضيف تأخير للحجب */
+    private Set<String> blockedCache;
+    private List<Win> winCache;
+    private long winCacheAt = 0L;
+
+    private Set<String> readBlocked() {
         Set<String> s = new HashSet<>();
         try {
             JSONArray a = new JSONArray(sp.getString("blocked", "[]"));
@@ -1016,14 +1094,22 @@ public final class Store {
         return s;
     }
 
+    public Set<String> blocked() {
+        if (blockedCache == null) blockedCache = readBlocked();
+        return new HashSet<>(blockedCache);
+    }
+
     public void setBlocked(Set<String> s) {
+        blockedCache = new HashSet<>(s);
         JSONArray a = new JSONArray();
         for (String p : s) a.put(p);
         sp.edit().putString("blocked", a.toString()).apply();
     }
 
     public boolean isBlocked(String pkg) {
-        return blocked().contains(pkg);
+        if (pkg == null) return false;
+        if (blockedCache == null) blockedCache = readBlocked();
+        return blockedCache.contains(pkg);
     }
 
     public void toggleBlocked(String pkg) {
@@ -1168,6 +1254,93 @@ public final class Store {
         int n = 0;
         for (int v : challengeCells()) if (v == 1) n++;
         return n;
+    }
+
+    // ============================================== الحلم والنبرة والرسائل
+
+    /** الحلم كما كتبه المستخدم (ممكن فاضي). */
+    public String dreamRaw() {
+        return sp.getString("dream_goal", "");
+    }
+
+    /** الحلم جاهز للعرض — مع بديل طبيعي إذا فاضي. */
+    public String dream() {
+        return Motivation.dream(dreamRaw());
+    }
+
+    public boolean hasDream() {
+        return !dreamRaw().trim().isEmpty();
+    }
+
+    public void setDream(String d) {
+        sp.edit().putString("dream_goal", d == null ? "" : d.trim()).apply();
+    }
+
+    public int tone() {
+        int t = sp.getInt("motivation_tone", Motivation.TONE_BALANCED);
+        return (t < 0 || t > 2) ? Motivation.TONE_BALANCED : t;
+    }
+
+    public void setTone(int t) {
+        sp.edit().putInt("motivation_tone", t).apply();
+    }
+
+    public String toneLabel() {
+        switch (tone()) {
+            case Motivation.TONE_ROAST:
+                return "بهدلة قوية";
+            case Motivation.TONE_CALM:
+                return "تحفيز هادئ";
+            default:
+                return "متوازن";
+        }
+    }
+
+    public boolean allowRoast() {
+        return sp.getBoolean("allow_roast", true);
+    }
+
+    public void setAllowRoast(boolean b) {
+        sp.edit().putBoolean("allow_roast", b).apply();
+    }
+
+    /** آخر ٨ رسائل معروضة (قوالب خام) — لمنع التكرار. */
+    public List<String> recentMsgs() {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(sp.getString("msg_recent", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                String s = arr.optString(i, "");
+                if (!s.isEmpty()) out.add(s);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public void pushRecentMsg(String raw) {
+        if (raw == null || raw.isEmpty()) return;
+        List<String> list = recentMsgs();
+        list.remove(raw);
+        list.add(raw);
+        while (list.size() > 8) list.remove(0);
+        JSONArray arr = new JSONArray();
+        for (String s : list) arr.put(s);
+        sp.edit().putString("msg_recent", arr.toString()).apply();
+    }
+
+    /** رسالة جاهزة لفئة معيّنة — بتسجّل نفسها بمنع التكرار. */
+    public Motivation.Msg coach(int cat) {
+        Motivation.Msg m = Motivation.pick(cat, tone(), allowRoast(), dreamRaw(),
+                recentMsgs(), System.currentTimeMillis() + cat * 7919L);
+        pushRecentMsg(m.raw);
+        return m;
+    }
+
+    /** رسالة جاهزة بدون تسجيل (للمقارنة أو العرض السريع). */
+    public String coachPeek(int cat) {
+        return Motivation.pick(cat, tone(), allowRoast(), dreamRaw(),
+                recentMsgs(), System.currentTimeMillis()).text;
     }
 
     // ========================================================= صحة البيانات

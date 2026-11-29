@@ -28,7 +28,9 @@ public class SessionService extends Service {
             long left = s.sessionLeft();
             Notify.show(SessionService.this, 12, Notify.build(SessionService.this,
                     Notify.CH_RUN, "جلسة دراسة جارية",
-                    left > 0 ? "باقي " + Ui.clock(left) : "خلصت — افتح إلزام للتقييم", true));
+                    s.isPaused() ? "موقوف — ارجع للدراسة"
+                            : left > 0 ? "باقي " + Ui.clock(left)
+                            : "خلصت — افتح إلزام للتقييم", true));
             if (left <= 0L) {
                 if (!done) {
                     done = true;

@@ -56,8 +56,7 @@
             android:name=".LockActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:taskAffinity="com.ilzam.study.lock"
+            android:launchMode="singleTask"
             android:theme="@style/App.Lock" />
 
         <activity

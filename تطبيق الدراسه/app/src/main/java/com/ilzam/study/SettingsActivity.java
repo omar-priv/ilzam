@@ -40,6 +40,9 @@ public class SettingsActivity extends Activity {
     private TextView remToggle;
     private TextView backupState;
     private View strictNote;
+    private EditText dreamInput;
+    private TextView dreamState;
+    private TextView roastToggle;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -62,6 +65,36 @@ public class SettingsActivity extends Activity {
         remToggle = findViewById(R.id.remToggle);
         backupState = findViewById(R.id.backupState);
         strictNote = findViewById(R.id.strictNote);
+
+        // الحلم ونبرة التشجيع
+        dreamInput = findViewById(R.id.dreamInput);
+        dreamState = findViewById(R.id.dreamState);
+        roastToggle = findViewById(R.id.roastToggle);
+        dreamInput.setText(store.dreamRaw());
+
+        findViewById(R.id.dreamSave).setOnClickListener(v -> {
+            store.setDream(dreamInput.getText().toString());
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager)
+                                getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(dreamInput.getWindowToken(), 0);
+            } catch (Exception ignored) {
+            }
+            dreamInput.clearFocus();
+            refresh();
+            toast(store.hasDream() ? "انحفظ حلمك — رح يظهر بالرسائل" : "انحفظ — رح نستعمل البديل");
+        });
+
+        findViewById(R.id.toneBalanced).setOnClickListener(v -> setTone(Motivation.TONE_BALANCED));
+        findViewById(R.id.toneRoast).setOnClickListener(v -> setTone(Motivation.TONE_ROAST));
+        findViewById(R.id.toneCalm).setOnClickListener(v -> setTone(Motivation.TONE_CALM));
+
+        roastToggle.setOnClickListener(v -> {
+            store.setAllowRoast(!store.allowRoast());
+            refresh();
+            toast(store.allowRoast() ? "البهدلة رجعت" : "بهدلة مطفيّة — تحفيز بس");
+        });
 
         findViewById(R.id.rowA11y).setOnClickListener(v -> FocusAccessibilityService.openSettings(this));
 
@@ -264,6 +297,32 @@ public class SettingsActivity extends Activity {
         String last = Backup.latest(this);
         backupState.setText((last.isEmpty() ? "ما في نسخة بعد." : "آخر نسخة: " + last)
                 + "\nبيتصدّر ملف zip فيه كل شي. شاركه على درايف أو احتفظ فيه.");
+
+        dreamState.setText(store.hasDream()
+                ? "حلمك: " + store.dream()
+                : "ما كتبت حلم بعد — رح نستعمل «" + Motivation.FALLBACK_DREAM + "»");
+        dreamState.setTextColor(store.hasDream() ? Ui.OK : Ui.DIM);
+
+        toneChip(R.id.toneBalanced, store.tone() == Motivation.TONE_BALANCED);
+        toneChip(R.id.toneRoast, store.tone() == Motivation.TONE_ROAST);
+        toneChip(R.id.toneCalm, store.tone() == Motivation.TONE_CALM);
+
+        roastToggle.setText(store.allowRoast()
+                ? "البهدلة مفعّلة — بهدلة دغرية عند الهروب"
+                : "البهدلة مطفيّة — تحفيز ومقولات بس");
+        roastToggle.setTextColor(store.allowRoast() ? Ui.TEXT : Ui.DIM);
+    }
+
+    private void setTone(int t) {
+        store.setTone(t);
+        refresh();
+    }
+
+    private void toneChip(int id, boolean sel) {
+        TextView chip = findViewById(id);
+        chip.setBackgroundResource(sel ? R.drawable.bg_btn_primary : R.drawable.bg_btn_ghost);
+        chip.setTextColor(sel ? Ui.BG : Ui.TEXT);
+        chip.setSelected(sel);
     }
 
     private String join(List<String> list) {
