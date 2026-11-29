@@ -123,6 +123,10 @@ public class LockActivity extends Activity {
         });
 
         clock.setText(Ui.clock(s.lockLeft()));
+
+        Anim.stagger(findViewById(R.id.lockBody), 60L, 55L);
+        Anim.press(findViewById(R.id.goStudy));
+        // ما منحطّ Anim.press على زر الإلغاء لأنه عليه مستمع الضغط المطول (٥ ثواني)
     }
 
     @Override
@@ -138,6 +142,7 @@ public class LockActivity extends Activity {
         super.onPause();
         h.removeCallbacks(tick);
         h.removeCallbacks(holdTick);
+        Anim.stopAll();
     }
 
     @Override

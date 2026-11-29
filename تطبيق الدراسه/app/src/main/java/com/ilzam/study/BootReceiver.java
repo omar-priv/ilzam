@@ -21,6 +21,7 @@ public class BootReceiver extends BroadcastReceiver {
                 || "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(a)) {
             Notify.channels(c);
             Alarms.rescheduleAll(c);
+            Dnd.restoreIfStale(c);
         }
     }
 }

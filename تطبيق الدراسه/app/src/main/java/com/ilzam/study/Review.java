@@ -5,7 +5,9 @@ import android.app.AlertDialog;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
@@ -110,6 +112,30 @@ public final class Review {
             }
         }
 
+        TextView nl = new TextView(a);
+        nl.setText("ملاحظة سريعة (اختياري)");
+        nl.setTextSize(10);
+        nl.setLetterSpacing(0.22f);
+        nl.setTypeface(Ui.mono());
+        nl.setTextColor(Ui.DIM);
+        nl.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 6));
+        box.addView(nl);
+
+        final EditText note = new EditText(a);
+        note.setHint("شو صار فعلاً؟ (سطر واحد)");
+        note.setSingleLine(true);
+        note.setTextSize(12.5f);
+        note.setTextColor(Ui.TEXT);
+        note.setHintTextColor(Ui.DIM);
+        note.setBackgroundResource(R.drawable.bg_btn_ghost);
+        int np = Ui.dp(a, 11);
+        note.setPadding(np, np, np, np);
+        note.setText(rec.note == null ? "" : rec.note);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(a, 44));
+        note.setLayoutParams(nlp);
+        box.addView(note);
+
         TextView save = new TextView(a);
         save.setText("سجّل");
         save.setGravity(Gravity.CENTER);
@@ -123,7 +149,10 @@ public final class Review {
         save.setLayoutParams(slp);
         box.addView(save);
 
-        final AlertDialog dialog = new AlertDialog.Builder(a).setView(box).create();
+        ScrollView sc = new ScrollView(a);
+        sc.setFillViewport(true);
+        sc.addView(box);
+        final AlertDialog dialog = new AlertDialog.Builder(a).setView(sc).create();
 
         TextView skip = new TextView(a);
         skip.setText("تخطّى");
@@ -142,6 +171,7 @@ public final class Review {
             rec.qUnder = q[1];
             rec.qMore = q[2];
             rec.reason = reason[0];
+            rec.note = note.getText() == null ? "" : note.getText().toString().trim();
             Store.get(a).save(rec);
             dialog.dismiss();
             if (after != null) after.run();
@@ -151,6 +181,9 @@ public final class Review {
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+            int wpx = a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 40);
+            int hpx = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.9f);
+            dialog.getWindow().setLayout(wpx, hpx);
         }
     }
 

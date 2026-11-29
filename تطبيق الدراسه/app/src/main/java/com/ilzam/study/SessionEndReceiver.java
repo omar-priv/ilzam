@@ -24,6 +24,8 @@ public class SessionEndReceiver extends BroadcastReceiver {
         Store.Rec r = s.recoverIfExpired();
         if (r == null) return;
 
+        Dnd.disable(c);
+
         try {
             c.stopService(new Intent(c, SessionService.class));
         } catch (Exception ignored) {

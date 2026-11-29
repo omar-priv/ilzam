@@ -168,6 +168,28 @@ public class ProofActivity extends Activity {
             col.addView(t3);
         }
 
+        // ملاحظة النظام التلقائية
+        if (r.sysNote != null && !r.sysNote.isEmpty()) {
+            TextView sn = new TextView(this);
+            sn.setText("النظام: " + r.sysNote);
+            sn.setTextColor(0xFF8C8578);
+            sn.setTextSize(9.5f);
+            sn.setLineSpacing(Ui.dp(this, 1), 1f);
+            sn.setPadding(0, Ui.dp(this, 2), 0, 0);
+            col.addView(sn);
+        }
+
+        // ملاحظة الطالب
+        if (r.note != null && !r.note.isEmpty()) {
+            TextView st = new TextView(this);
+            st.setText("ملاحظتك: " + r.note);
+            st.setTextColor(Ui.TEXT);
+            st.setTextSize(10);
+            st.setTypeface(Ui.bodyMed());
+            st.setPadding(0, Ui.dp(this, 2), 0, 0);
+            col.addView(st);
+        }
+
         row.addView(col);
 
         TextView mark = new TextView(this);

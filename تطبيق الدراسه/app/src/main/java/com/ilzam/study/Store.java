@@ -45,6 +45,10 @@ public final class Store {
         public int qUnder = 0;
         public int qMore = 0;
         public String reason = "";
+        /** ملاحظة الطالب (يكتبها بعد الجلسة) */
+        public String note = "";
+        /** ملاحظة النظام التلقائية (تتولّد عند نهاية الجلسة) */
+        public String sysNote = "";
         public boolean tampered = false;
         public int guardOff = 0;
     }
@@ -202,6 +206,8 @@ public final class Store {
         o.put("qUnder", r.qUnder);
         o.put("qMore", r.qMore);
         o.put("reason", r.reason == null ? "" : r.reason);
+        o.put("note", r.note == null ? "" : r.note);
+        o.put("sysNote", r.sysNote == null ? "" : r.sysNote);
         o.put("tampered", r.tampered);
         o.put("guardOff", r.guardOff);
         return o;
@@ -228,6 +234,9 @@ public final class Store {
         r.qUnder = o.optInt("qUnder", 0);
         r.qMore = o.optInt("qMore", 0);
         r.reason = o.optString("reason", "");
+        r.note = o.optString("note", "");
+        // نسخ احتياطية قديمة ما فيها sysNote — بتفشل بهدوء لـ ""
+        r.sysNote = o.optString("sysNote", "");
         r.tampered = o.optBoolean("tampered", false);
         r.guardOff = o.optInt("guardOff", 0);
         return r;
@@ -669,13 +678,72 @@ public final class Store {
         return Math.round(withExit * 100f / all.size());
     }
 
-    /** نقاط الالتزام: دقايق الدراسة − عقوبات الكسر والفشل + مكافأة السلسلة. */
+    /** نقاط الالتزام: دقايق − عقوبات الكسر/الفشل/الجلسات القذرة + مكافأة السلسلة. */
     public int points() {
-        int p = totalMinutes();
-        p -= breaks() * 15;
-        p -= failCount() * 5;
-        p += streak() * 10;
-        return Math.max(0, p);
+        return Score.points(totalMinutes(), breaks(), failCount(), streak(),
+                brokenStreakSessions());
+    }
+
+    // ========================================================= الرتب والشارات
+
+    public int rankIndex() {
+        return Score.rankIndex(points());
+    }
+
+    public String rankName() {
+        return Score.rankName(points());
+    }
+
+    public int rankFloor() {
+        return Score.rankFloor(points());
+    }
+
+    public int rankNext() {
+        return Score.rankNext(points());
+    }
+
+    public float rankProgress() {
+        return Score.rankProgress(points());
+    }
+
+    /** جلسة نظيفة ١٠٠٪: مكتملة، بلا خروج، بلا تعطيل قفل، وبلا تلاعب. */
+    public static boolean clean(Rec r) {
+        return r != null && Score.clean(r.finished, r.failed, r.exits, r.guardOff, r.tampered);
+    }
+
+    public int cleanCount() {
+        int n = 0;
+        for (Rec r : recs()) if (clean(r)) n++;
+        return n;
+    }
+
+    /** آخر جلسة مسكّرة (للبطاقة والملخص). */
+    public Rec lastFinished() {
+        Rec best = null;
+        for (Rec r : recs()) {
+            if (!r.finished) continue;
+            if (best == null || r.start > best.start) best = r;
+        }
+        return best;
+    }
+
+    // ========================================================= عدم الإزعاج
+
+    public boolean dnd() {
+        return sp.getBoolean("dndOn", false);
+    }
+
+    public void setDnd(boolean b) {
+        sp.edit().putBoolean("dndOn", b).apply();
+    }
+
+    /** فلتر الإزعاج السابق (-1 = التطبيق ما غيّر شي). */
+    public int dndPrev() {
+        return sp.getInt("dndPrev", -1);
+    }
+
+    public void setDndPrev(int v) {
+        sp.edit().putInt("dndPrev", v).apply();
     }
 
     /** دقايق آخر ٧ أيام، من الأقدم للأحدث. */

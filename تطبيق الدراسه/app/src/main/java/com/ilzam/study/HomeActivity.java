@@ -38,6 +38,7 @@ public class HomeActivity extends Activity {
     private TextView goalLine;
     private TextView streak;
     private TextView points;
+    private TextView rankName;
     private TextView breaks;
     private TextView lockLine;
     private TextView schedLine;
@@ -57,6 +58,7 @@ public class HomeActivity extends Activity {
     private String pendingLesson = "";
     private boolean pendingStrict = false;
     private boolean reviewShowing = false;
+    private boolean entered = false;
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -78,11 +80,15 @@ public class HomeActivity extends Activity {
         Notify.channels(this);
         Alarms.rescheduleAll(this);
 
+        // لو التطبيق انقتل أثناء جلسة وهي كانت بتوقف الإزعاج، رجّع الإعداد الأصلي
+        Dnd.restoreIfStale(this);
+
         date = findViewById(R.id.date);
         minutes = findViewById(R.id.minutes);
         goalLine = findViewById(R.id.goalLine);
         streak = findViewById(R.id.streak);
         points = findViewById(R.id.points);
+        rankName = findViewById(R.id.rankName);
         breaks = findViewById(R.id.breaks);
         lockLine = findViewById(R.id.lockLine);
         schedLine = findViewById(R.id.schedLine);
@@ -118,6 +124,14 @@ public class HomeActivity extends Activity {
             toast("تحدي ٧ أيام بدأ — " + store.challengeNeed() + " دقيقة باليوم");
         });
 
+        int[] press = {R.id.start, R.id.lock30, R.id.lock60, R.id.lock120,
+                R.id.openLog, R.id.openStats, R.id.openSettings,
+                R.id.schedCard, R.id.activeCard, R.id.chalStart};
+        for (int id : press) {
+            View v = findViewById(id);
+            if (v != null) Anim.press(v);
+        }
+
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             try {
@@ -140,12 +154,19 @@ public class HomeActivity extends Activity {
         refresh();
         h.post(ticker);
         h.postDelayed(this::showPendingReview, 600L);
+
+        if (!entered) {
+            entered = true;
+            Anim.stagger(findViewById(R.id.homeList), 50L, 42L);
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         h.removeCallbacks(ticker);
+        Anim.stopAll();
+        activeCard.animate().cancel();
     }
 
     // ---------------------------------------------------------------- عرض
@@ -155,15 +176,17 @@ public class HomeActivity extends Activity {
 
         int done = store.minutesToday();
         int goal = store.goal();
-        minutes.setText(String.valueOf(done));
+        Anim.count(minutes, done);
         bar.setProgress(goal > 0 ? done / (float) goal : 0f);
         goalLine.setText(goal > done
                 ? "باقي " + (goal - done) + " دقيقة على هدف اليوم · " + Ui.span(goal)
                 : "الهدف مكتمل · " + Ui.span(done) + " اليوم");
 
-        streak.setText(String.valueOf(store.streak()));
-        points.setText(String.valueOf(store.points()));
-        breaks.setText(String.valueOf(store.attempts()));
+        Anim.count(streak, store.streak());
+        Anim.count(points, store.points());
+        Anim.count(breaks, store.attempts());
+        rankName.setText(store.rankName() + " · " + Math.round(store.rankProgress() * 100) + "٪"
+                + (store.cleanCount() > 0 ? " · " + store.cleanCount() + " نظيفة" : ""));
 
         a11yCard.setVisibility(FocusAccessibilityService.enabled(this) ? View.GONE : View.VISIBLE);
 
@@ -372,6 +395,24 @@ public class HomeActivity extends Activity {
         final boolean[] strict = {false};
         final int[] chosenMin = {25};
 
+        // ملخص سريع قبل البدء: المدة + المادة + الوضع + الدين
+        final TextView summary = new TextView(this);
+        summary.setTextSize(11.5f);
+        summary.setLineSpacing(Ui.dp(this, 2), 1f);
+        summary.setTextColor(Ui.ACCENT);
+        summary.setPadding(0, Ui.dp(this, 10), 0, 0);
+
+        final Runnable upd = new Runnable() {
+            @Override
+            public void run() {
+                int d = Math.min(20, store.debt());
+                int total = chosenMin[0] + d;
+                summary.setText("رح تدرس " + Ui.span(total)
+                        + (d > 0 ? " (" + chosenMin[0] + " + " + d + " دين)" : "")
+                        + " · " + chosen[0] + (strict[0] ? " · صارم" : ""));
+            }
+        };
+
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(Ui.dp(this, 22), Ui.dp(this, 20), Ui.dp(this, 22), Ui.dp(this, 18));
@@ -410,6 +451,7 @@ public class HomeActivity extends Activity {
                     View ch = chips.getChildAt(i);
                     ch.setSelected(ch == v);
                 }
+                upd.run();
             });
             chips.addView(c);
         }
@@ -455,6 +497,7 @@ public class HomeActivity extends Activity {
                 for (int k = 0; k < durs.getChildCount(); k++) {
                     durs.getChildAt(k).setSelected(durs.getChildAt(k) == v);
                 }
+                upd.run();
             });
             durs.addView(c);
         }
@@ -479,17 +522,12 @@ public class HomeActivity extends Activity {
             strict[0] = !strict[0];
             strictChip.setSelected(strict[0]);
             strictNote.setTextColor(strict[0] ? Ui.ACCENT : Ui.DIM);
+            upd.run();
+            Anim.bump(strictChip);
         });
 
-        if (store.debt() > 0) {
-            TextView debt = new TextView(this);
-            debt.setText("عليك " + Math.min(20, store.debt())
-                    + " دقائق دين — بتنضاف تلقائيًا على هاي الجلسة.");
-            debt.setTextSize(11.5f);
-            debt.setTextColor(Ui.WARN);
-            debt.setPadding(0, Ui.dp(this, 10), 0, 0);
-            content.addView(debt);
-        }
+        content.addView(summary);
+        upd.run();
 
         TextView go = new TextView(this);
         go.setText("صوّر وابدأ");
@@ -532,6 +570,9 @@ public class HomeActivity extends Activity {
             int hpx = (int) (getResources().getDisplayMetrics().heightPixels * 0.86f);
             dialog.getWindow().setLayout(wpx, hpx);
         }
+        Anim.stagger(content, 30L, 30L);
+        Anim.press(go);
+        Anim.press(cancel);
     }
 
     private void shoot(int minutes) {

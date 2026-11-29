@@ -3,19 +3,24 @@ package com.ilzam.study;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
  * شاشة الجلسة.
- * الوقت محسوب من ساعة تشغيل الجهاز + محفوظ بالكامل، فالجلسة ما بتضيع لو النظام قتل التطبيق.
+ * الوقت محسوب من ساعة تشغيل الجهاز + محفوظ، فالجلسة ما بتضيع لو النظام قتل التطبيق.
  * أي خروج بينحسب فورًا (من هنا أو من خدمة إمكانية الوصول)، وتعطيل الخدمة أو تغيير الساعة بينحسب مخالفة.
+ *
+ * الحركة: عدّاد الحلقة بينرسم كل ٤٠ms (25fps للحلقة فقط، مش للشاشة كلها)،
+ * وفحوصات السلامة كل ثانية، وكل الأنيميشنات بتتوقف بـ onPause.
  */
 public class SessionActivity extends Activity {
 
@@ -53,24 +58,47 @@ public class SessionActivity extends Activity {
     private View guardWarn;
     private View doneOverlay;
     private View endShot;
+    private View photoRow;
     private TextView doneTitle;
     private TextView doneSub;
+    private TextView doneRank;
+    private TextView doneClean;
+    private TextView doneNote;
+    private TextView doneStudent;
+    private TextView cardTag;
+    private TextView beforeLabel;
+    private TextView afterLabel;
+    private ImageView beforeShot;
+    private ImageView afterShot;
 
-    private final Runnable tick = new Runnable() {
+    private final Runnable ringTick = new Runnable() {
         @Override
         public void run() {
             if (finished) return;
-
             long left = store.sessionLeft();
             if (left <= 0L) {
                 complete();
                 return;
             }
-            clock.setText(Ui.clock(left));
             long total = Math.max(1L, act.plannedMin * 60000L);
             float p = 1f - (left / (float) total);
             ring.setProgress(p);
             ring.setHot(p > 0.85f);
+            String c = Ui.clock(left);
+            if (!c.contentEquals(clock.getText())) clock.setText(c);
+            h.postDelayed(this, 40L);
+        }
+    };
+
+    private final Runnable slowTick = new Runnable() {
+        @Override
+        public void run() {
+            if (finished) return;
+
+            long total = Math.max(1L, act.plannedMin * 60000L);
+            float p = 1f - (store.sessionLeft() / (float) total);
+            phase.setText(p < 0.12f ? "START" : p < 0.5f ? "FOCUS"
+                    : p < 0.85f ? "HALFWAY" : "FINAL");
             hint.setText(phaseHint(p));
 
             if (!tamperLogged && store.clockJumped(120000L)) {
@@ -110,6 +138,7 @@ public class SessionActivity extends Activity {
         Ui.chrome(this);
         Ui.keepAwake(this);
         bind();
+        animateEntrance();
 
         store = Store.get(this);
         store.dropStale();
@@ -118,7 +147,6 @@ public class SessionActivity extends Activity {
         boolean resumed = act != null;
         if (act == null) {
             if (!getIntent().hasExtra(EXTRA_MIN)) {
-                // ما في جلسة حيّة وما في طلب بدء جديد — ما نبدأ شي من غير طلب
                 finish();
                 return;
             }
@@ -134,7 +162,8 @@ public class SessionActivity extends Activity {
             Store.Rec r = store.finishActive();
             stopService(new Intent(this, SessionService.class));
             Alarms.cancelSessionEnd(this);
-            Review.show(this, r, this::finish);
+            Dnd.disable(this);
+            showCard(r);
             return;
         }
 
@@ -154,6 +183,8 @@ public class SessionActivity extends Activity {
             // لأن الوقت محسوب من ساعة التشغيل ومحفوظ.
         }
 
+        if (store.dnd()) Dnd.enable(this);
+
         refresh();
         guardWasOn = FocusAccessibilityService.enabled(this);
         guardWarn.setVisibility(guardWasOn ? View.GONE : View.VISIBLE);
@@ -172,22 +203,53 @@ public class SessionActivity extends Activity {
         guardWarn = findViewById(R.id.guardWarn);
         doneOverlay = findViewById(R.id.doneOverlay);
         endShot = findViewById(R.id.endShot);
+        photoRow = findViewById(R.id.photoRow);
         doneTitle = findViewById(R.id.doneTitle);
         doneSub = findViewById(R.id.doneSub);
+        doneRank = findViewById(R.id.doneRank);
+        doneClean = findViewById(R.id.doneClean);
+        doneNote = findViewById(R.id.doneNote);
+        doneStudent = findViewById(R.id.doneStudent);
+        cardTag = findViewById(R.id.cardTag);
+        beforeLabel = findViewById(R.id.beforeLabel);
+        afterLabel = findViewById(R.id.afterLabel);
+        beforeShot = findViewById(R.id.beforeShot);
+        afterShot = findViewById(R.id.afterShot);
 
-        findViewById(R.id.shot2).setOnClickListener(v -> shoot());
+        View shot2 = findViewById(R.id.shot2);
+        View giveUp = findViewById(R.id.giveUp);
+        View doneBtn = findViewById(R.id.doneBtn);
+
+        shot2.setOnClickListener(v -> shoot());
         phoneAway.setOnClickListener(v -> togglePhoneAway());
-        findViewById(R.id.giveUp).setOnClickListener(v -> onGiveUp());
-        findViewById(R.id.doneBtn).setOnClickListener(v -> {
-            TextView tv = (TextView) v;
-            tv.setEnabled(false);
+        giveUp.setOnClickListener(v -> onGiveUp());
+        endShot.setOnClickListener(v -> shoot());
+        guardWarn.setOnClickListener(v -> FocusAccessibilityService.openSettings(this));
+
+        doneBtn.setOnClickListener(v -> {
+            v.setEnabled(false);
             Review.show(this, reviewRec, () -> {
                 store.clearPendingReview();
                 finish();
             });
         });
-        endShot.setOnClickListener(v -> shoot());
-        guardWarn.setOnClickListener(v -> FocusAccessibilityService.openSettings(this));
+
+        Anim.press(shot2);
+        Anim.press(phoneAway);
+        Anim.press(giveUp);
+        Anim.press(endShot);
+        Anim.press(doneBtn);
+    }
+
+    private void animateEntrance() {
+        Anim.popIn(findViewById(R.id.ring), 40L);
+        Anim.fadeUp(clock, 120L);
+        Anim.fadeUp(phase, 180L);
+        Anim.fadeUp(hint, 260L);
+        Anim.fadeUp(exitsLabel, 320L);
+        Anim.fadeUp(findViewById(R.id.shot2), 380L);
+        Anim.fadeUp(findViewById(R.id.giveUp), 440L);
+        Anim.fadeUp(subjectView, 0L);
     }
 
     private void createSession() {
@@ -234,12 +296,6 @@ public class SessionActivity extends Activity {
         lessonView.setText(les.isEmpty() ? "بلا درس محدد" : les);
         lessonView.setVisibility(les.isEmpty() ? View.GONE : View.VISIBLE);
 
-        long total = Math.max(1L, act.plannedMin * 60000L);
-        float p = 1f - (store.sessionLeft() / (float) total);
-        ring.setProgress(p);
-        phase.setText(p < 0.12f ? "START" : p < 0.5f ? "FOCUS" : p < 0.85f ? "HALFWAY" : "FINAL");
-        hint.setText(phaseHint(p));
-
         exitsLabel.setText("EXITS " + act.exits + (act.strict ? "  ·  STRICT" : "")
                 + (act.tampered ? "  ·  TAMPER" : ""));
         exitsLabel.setTextColor(act.exits == 0 && !act.tampered ? Ui.LINE : Ui.WARN);
@@ -254,6 +310,7 @@ public class SessionActivity extends Activity {
         a.phoneAway = !a.phoneAway;
         store.setActive(a);
         refresh();
+        Anim.bump(phoneAway);
         if (a.phoneAway) toast("منيح. بلا تلفون، بلا مبررات");
     }
 
@@ -262,11 +319,20 @@ public class SessionActivity extends Activity {
         super.onResume();
         shooting = false;
         if (!finished && store != null) {
-            // رجع للstudy screen = محاولة الهروب الجاية لازم تنحسب فورًا
             store.resetEscapeThrottle();
-            h.removeCallbacks(tick);
-            h.post(tick);
+            h.removeCallbacks(ringTick);
+            h.removeCallbacks(slowTick);
+            h.post(ringTick);
+            h.post(slowTick);
         }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        h.removeCallbacks(ringTick);
+        h.removeCallbacks(slowTick);
+        Anim.stopAll();
     }
 
     @Override
@@ -278,7 +344,8 @@ public class SessionActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        h.removeCallbacks(tick);
+        h.removeCallbacks(ringTick);
+        h.removeCallbacks(slowTick);
         if (!finished && !shooting && !isFinishing()) {
             h.postDelayed(exitStamp, EXIT_GRACE_MS);
         }
@@ -333,9 +400,11 @@ public class SessionActivity extends Activity {
 
     private void failNow(int elapsedMin, int debt) {
         finished = true;
-        h.removeCallbacks(tick);
+        h.removeCallbacks(ringTick);
+        h.removeCallbacks(slowTick);
         h.removeCallbacks(exitStamp);
         store.aliveClear();
+        Dnd.disable(this);
 
         Store.Active a = store.active();
         if (a == null) {
@@ -372,8 +441,7 @@ public class SessionActivity extends Activity {
         Alarms.cancelSessionEnd(this);
         stopService(new Intent(this, SessionService.class));
 
-        reviewRec = r;
-        Review.show(this, r, this::finish);
+        showCard(r);
     }
 
     private void logTamper() {
@@ -406,20 +474,49 @@ public class SessionActivity extends Activity {
 
     private void complete() {
         finished = true;
-        h.removeCallbacks(tick);
+        h.removeCallbacks(ringTick);
+        h.removeCallbacks(slowTick);
         h.removeCallbacks(exitStamp);
         store.aliveClear();
+        Dnd.disable(this);
 
         Store.Rec r = store.finishActive();
         Alarms.cancelSessionEnd(this);
         stopService(new Intent(this, SessionService.class));
+        if (r == null) {
+            finish();
+            return;
+        }
+        showCard(r);
+    }
+
+    /** بطاقة إنجاز نهاية الجلسة: وقت، رتبة، شارة نظيفة، قبل/بعد، وملاحظة صادقة. */
+    private void showCard(Store.Rec r) {
         reviewRec = r;
         if (r == null) {
             finish();
             return;
         }
 
-        doneTitle.setText("خلصت " + Ui.span(r.doneMin));
+        cardTag.setText(r.failed ? "SESSION BROKEN" : "SESSION CARD");
+        doneTitle.setText(Achieve.title(r));
+        doneRank.setText("+" + Achieve.sessionPoints(r) + " نقطة  ·  "
+                + store.rankName() + "  ·  " + store.points() + " نقطة");
+
+        boolean clean = Achieve.clean(r);
+        doneClean.setVisibility(clean ? View.VISIBLE : View.GONE);
+
+        Bitmap b1 = Photos.load(this, r.photo, 320);
+        if (b1 != null) beforeShot.setImageBitmap(b1);
+        beforeLabel.setText(r.start > 0 ? "BEFORE " + Store.hourLabel(r.start) : "BEFORE");
+
+        Bitmap b2 = Photos.load(this, r.photoEnd, 320);
+        if (b2 != null) {
+            afterShot.setImageBitmap(b2);
+            afterLabel.setText("AFTER " + (r.end > 0 ? Store.hourLabel(r.end) : ""));
+        } else {
+            afterLabel.setText("بلا صورة بعد");
+        }
 
         StringBuilder sb = new StringBuilder();
         if (!r.subject.isEmpty()) {
@@ -427,17 +524,41 @@ public class SessionActivity extends Activity {
             if (!r.lesson.isEmpty()) sb.append(" · ").append(r.lesson);
             sb.append("\n");
         }
-        sb.append("السلسلة: ").append(store.streak()).append(" يوم متواصل");
+        sb.append("السلسلة: ").append(store.streak()).append(" يوم · رتبتك ").append(store.rankName());
         sb.append(r.exits == 0 ? "\nما خرجت ولا مرة." : "\nخرجت " + r.exits + " مرة.");
         if (r.exits >= 3) sb.append(" (ما بتحسب للسلسلة)");
         if (r.guardOff > 0) sb.append("\nانطفت خدمة القفل " + r.guardOff + " مرة.");
         if (r.tampered) sb.append("\nساعة الجهاز تغيّرت أثناء الجلسة.");
         if (r.photoEnd == null || r.photoEnd.isEmpty()) sb.append("\nما في صورة نهاية.");
-
         doneSub.setText(sb.toString());
+
+        // ملاحظة النظام تتولّد مرة واحدة وتنحفظ مع الجلسة، منفصلة عن ملاحظة الطالب
+        if (r.sysNote == null || r.sysNote.isEmpty()) {
+            r.sysNote = Achieve.note(store, r);
+            store.save(r);
+        }
+
+        doneNote.setText(r.sysNote);
+        if (r.note != null && !r.note.isEmpty()) {
+            doneStudent.setText("ملاحظتك: " + r.note);
+            doneStudent.setVisibility(View.VISIBLE);
+        } else {
+            doneStudent.setVisibility(View.GONE);
+        }
+
         endShot.setVisibility(r.photoEnd == null || r.photoEnd.isEmpty()
                 ? View.VISIBLE : View.GONE);
         doneOverlay.setVisibility(View.VISIBLE);
+
+        Anim.popIn(doneTitle, 40L);
+        Anim.fadeUp(doneRank, 120L);
+        Anim.popIn(doneClean, 160L);
+        Anim.popIn(photoRow, 200L);
+        Anim.fadeUp(doneSub, 280L);
+        Anim.fadeUp(doneNote, 340L);
+        Anim.fadeUp(doneStudent, 370L);
+        Anim.fadeUp(endShot, 400L);
+        Anim.fadeUp(findViewById(R.id.doneBtn), 460L);
     }
 
     // ------------------------------------------------------------- الصور
@@ -471,6 +592,13 @@ public class SessionActivity extends Activity {
             reviewRec.photoEnd = pendingShot;
             store.save(reviewRec);
             endShot.setVisibility(View.GONE);
+            Bitmap b2 = Photos.load(this, pendingShot, 320);
+            if (b2 != null) afterShot.setImageBitmap(b2);
+            afterLabel.setText("AFTER " + Store.hourLabel(System.currentTimeMillis()));
+            Anim.bump(photoRow);
+            reviewRec.sysNote = Achieve.note(store, reviewRec);
+            store.save(reviewRec);
+            doneNote.setText(reviewRec.sysNote);
             toast("صورة النهاية انحفظت");
         } else {
             Store.Active a = store.active();

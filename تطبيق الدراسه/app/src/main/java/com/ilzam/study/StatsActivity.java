@@ -91,6 +91,7 @@ public class StatsActivity extends Activity {
             bar.setBackgroundColor(keys[i].equals(today) ? Ui.ACCENT
                     : week[i] == 0 ? Ui.LINE : 0xFFBFB5A2);
             col.addView(bar);
+            Anim.growUp(bar, 40L * i);
 
             TextView day = new TextView(this);
             day.setText(Store.shortDay(keys[i]));
@@ -125,6 +126,8 @@ public class StatsActivity extends Activity {
                 ? store.tamperedCount() + " جلسة" : "ما انرصد", store.tamperedCount() > 0 ? Ui.DANGER : Ui.OK);
         row("جلسات ما بتحسب للسلسلة", String.valueOf(store.brokenStreakSessions()), Ui.DIM);
         row("أفضل سلسلة", store.bestStreak() + " يوم", Ui.TEXT);
+        row("الرتبة", store.rankName() + " · " + store.points() + " نقطة", Ui.ACCENT);
+        row("جلسات نظيفة ١٠٠٪", String.valueOf(store.cleanCount()), Ui.OK);
         row("أكثر يوم إنتاجية", store.bestWeekday(), Ui.TEXT);
         row("أكثر وقت التزامًا", store.bestBucket(), Ui.TEXT);
 
@@ -240,6 +243,16 @@ public class StatsActivity extends Activity {
                         build();
                     }, Ui.DIM);
         }
+
+        for (int i = 0; i < Math.min(14, list.getChildCount()); i++) {
+            Anim.fadeUp(list.getChildAt(i), 20L + i * 26L);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Anim.stopAll();
     }
 
     private String report() {

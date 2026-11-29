@@ -31,6 +31,7 @@ public class SettingsActivity extends Activity {
     private TextView diagState;
     private TextView exactState;
     private TextView notifState;
+    private TextView dndState;
     private TextView blocksState;
     private TextView schedState;
     private TextView subjectsState;
@@ -52,6 +53,7 @@ public class SettingsActivity extends Activity {
         diagState = findViewById(R.id.diagState);
         exactState = findViewById(R.id.exactState);
         notifState = findViewById(R.id.notifState);
+        dndState = findViewById(R.id.dndState);
         blocksState = findViewById(R.id.blocksState);
         schedState = findViewById(R.id.schedState);
         subjectsState = findViewById(R.id.subjectsState);
@@ -78,6 +80,17 @@ public class SettingsActivity extends Activity {
             } else {
                 openNotificationSettings();
             }
+        });
+
+        findViewById(R.id.rowDnd).setOnClickListener(v -> {
+            if (!Dnd.hasAccess(this)) {
+                toast("إمنح صلاحية «الوصول إلى عدم الإزعاج» أولاً");
+                Dnd.openSettings(this);
+                return;
+            }
+            store.setDnd(!store.dnd());
+            toast(store.dnd() ? "بينشغل مع كل جلسة ويرجع لحاله" : "موقّف");
+            refresh();
         });
 
         findViewById(R.id.rowBlocks).setOnClickListener(v -> {
@@ -207,6 +220,17 @@ public class SettingsActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
         notifState.setText(notif ? "مفعّلة." : "مو مفعّلة — إضغط هون لتسمح بالإشعارات.");
         notifState.setTextColor(notif ? Ui.OK : Ui.WARN);
+
+        if (!Dnd.hasAccess(this)) {
+            dndState.setText("محتاجة صلاحية «الوصول إلى عدم الإزعاج» — إضغط هون لتمنحها.");
+            dndState.setTextColor(Ui.WARN);
+        } else if (store.dnd()) {
+            dndState.setText("مفعّل — بينشغل مع الجلسة وبيرجع إعدادك الأصلي بعدها.");
+            dndState.setTextColor(Ui.OK);
+        } else {
+            dndState.setText("موقّف — بينفع تفعّله حتى ما تصلك إشعارات أثناء الدراسة.");
+            dndState.setTextColor(Ui.DIM);
+        }
 
         blocksState.setText(store.blockedCount() == 0
                 ? "ما في تطبيقات محددة بعد."

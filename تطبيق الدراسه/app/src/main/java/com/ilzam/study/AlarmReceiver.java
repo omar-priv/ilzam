@@ -11,6 +11,9 @@ public class AlarmReceiver extends BroadcastReceiver {
         Notify.channels(c);
         Store s = Store.get(c);
 
+        // تنظيف: إذا التطبيق انقتل وهو ماسك عدم الإزعاج، رجّعه
+        Dnd.restoreIfStale(c);
+
         // لو في جلسة حيّة، التذكير بيذكرك فيها بدل ما يزعجك
         Store.Active a = s.active();
         if (a != null && a.endAt > System.currentTimeMillis()) {
