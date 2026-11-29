@@ -116,6 +116,9 @@ struct IlzamState: Codable {
     var attempts = 0
     var subjects = ["رياضيات", "عربي", "إنجليزي", "تاريخ الأردن"]
     var dailyGoal = 60
+    var reminderEnabled = true
+    var reminderHour = 19
+    var reminderMinute = 0
     var challengeStart: Date?
     var dream = ""
     var tone = 0
@@ -159,6 +162,9 @@ final class IlzamStore: ObservableObject {
     var debtMinutes: Int { data.debtMinutes }
     var subjects: [String] { data.subjects }
     var dailyGoal: Int { data.dailyGoal }
+    var reminderEnabled: Bool { data.reminderEnabled }
+    var reminderHour: Int { data.reminderHour }
+    var reminderMinute: Int { data.reminderMinute }
     var attempts: Int { data.attempts }
     var dream: String { data.dream }
     var tone: Int { data.tone }
@@ -448,6 +454,13 @@ final class IlzamStore: ObservableObject {
 
     func setDailyGoal(_ value: Int) {
         data.dailyGoal = min(360, max(15, value))
+        persist()
+    }
+
+    func setReminder(enabled: Bool, hour: Int, minute: Int) {
+        data.reminderEnabled = enabled
+        data.reminderHour = min(23, max(0, hour))
+        data.reminderMinute = min(59, max(0, minute))
         persist()
     }
 
