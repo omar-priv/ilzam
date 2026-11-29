@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.ilzam.study'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.ilzam.study"
+        minSdk 28
+        targetSdk 33
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// بدون أي مكتبات خارجية: المشروع يستعمل android.* فقط
+// هذا يجعل بناء الـ APK مستقرًا بدون تنزيل تبعيات.

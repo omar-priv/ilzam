@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">إلزام</string>
+    <string name="a11y_label">إلزام — قفل السوشال</string>
+    <string name="a11y_desc">إلزام يقفل تطبيقات السوشال ميديا أثناء جلسة الدراسة.</string>
+    <string name="a11y_summary">قفل السوشال أثناء الدراسة</string>
+</resources>
