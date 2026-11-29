@@ -1,0 +1,36 @@
+name: IlzamIOS
+options:
+  bundleIdPrefix: com.ilzam
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  IlzamIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/IlzamIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ilzam.study.ios
+        PRODUCT_NAME: Ilzam
+        INFOPLIST_KEY_CFBundleDisplayName: "إلزام"
+        INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.education"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        CODE_SIGN_STYLE: Automatic
+  IlzamIOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/IlzamIOSTests
+    dependencies:
+      - target: IlzamIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ilzam.study.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
