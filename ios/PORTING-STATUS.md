@@ -17,6 +17,8 @@ Updated: 2026-11-30
 - [x] Subject management and lesson labels
 - [x] Android rank thresholds and aggregate score formula
 - [x] History, daily stats, streaks, goal, challenge, motivation tone/dream
+- [x] User-authorized local daily reminder notification (not device-verified)
+- [x] Image downscaling/compression and reduced per-second disk writes
 - [x] JSON backup/restore including photo data
 - [x] XCTest coverage for scoring, debt, strict abandonment, proof backup, streak rules
 - [x] CI workflow uses the runner's selected Xcode and dynamically finds an iPhone simulator

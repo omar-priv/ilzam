@@ -116,7 +116,7 @@ struct IlzamState: Codable {
     var attempts = 0
     var subjects = ["رياضيات", "عربي", "إنجليزي", "تاريخ الأردن"]
     var dailyGoal = 60
-    var reminderEnabled = true
+    var reminderEnabled = false
     var reminderHour = 19
     var reminderMinute = 0
     var challengeStart: Date?
@@ -306,6 +306,7 @@ final class IlzamStore: ObservableObject {
     func refreshSession(now: Date = Date(),
                         uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard var session = data.activeSession else { return }
+        var changed = false
         if !session.tampered && session.uptimeStart > 0 && uptime >= session.uptimeStart {
             let expectedWall = session.wallStart.addingTimeInterval(uptime - session.uptimeStart)
             if abs(now.timeIntervalSince(expectedWall)) > 120 {
@@ -313,6 +314,7 @@ final class IlzamStore: ObservableObject {
                 data.debtMinutes = min(60, data.debtMinutes + 10)
                 registerViolation("تغيير ساعة الجهاز أثناء الجلسة")
                 session.systemNote = "تغيّر وقت الجهاز أثناء الجلسة"
+                changed = true
             }
         }
         if session.remainingSeconds(now: now, uptime: uptime) <= 0 {
@@ -323,10 +325,12 @@ final class IlzamStore: ObservableObject {
             data.activeSession = nil
             data.pendingReviewID = session.id
             pendingReview = session
-        } else {
+            changed = true
+        } else if changed {
             data.activeSession = session
         }
-        persist()
+        // The display timer ticks every second; do not rewrite the full JSON database each tick.
+        if changed { persist() }
     }
 
     func endSessionEarly() -> Bool {

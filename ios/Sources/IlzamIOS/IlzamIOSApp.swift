@@ -101,7 +101,9 @@ struct HomeView: View {
             }
             .onChange(of: beforeItem) { item in
                 Task {
-                    beforePhoto = try? await item?.loadTransferable(type: Data.self)
+                    if let bytes = try? await item?.loadTransferable(type: Data.self) {
+                        beforePhoto = compressedPhotoData(bytes)
+                    }
                 }
             }
             .alert("تنبيه", isPresented: Binding(
@@ -347,8 +349,9 @@ struct ActiveSessionView: View {
             }
             .onChange(of: afterItem) { item in
                 Task {
-                    let image = try? await item?.loadTransferable(type: Data.self)
-                    store.setAfterPhoto(image)
+                    if let bytes = try? await item?.loadTransferable(type: Data.self) {
+                        store.setAfterPhoto(compressedPhotoData(bytes))
+                    }
                 }
             }
 
@@ -1041,3 +1044,15 @@ private func clock(_ seconds: TimeInterval) -> String {
     return String(format: "%02d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60)
 }
 
+
+private func compressedPhotoData(_ data: Data) -> Data {
+    guard let image = UIImage(data: data) else { return data }
+    let maxDimension: CGFloat = 1440
+    let longest = max(image.size.width, image.size.height)
+    let scale = min(1, maxDimension / max(1, longest))
+    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    return renderer.jpegData(withCompressionQuality: 0.72) { _ in
+        image.draw(in: CGRect(origin: .zero, size: size))
+    }
+}
