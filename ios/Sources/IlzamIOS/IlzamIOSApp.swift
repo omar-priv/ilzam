@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import UIKit
+import UserNotifications
 
 @main
 struct IlzamIOSApp: App {
@@ -661,6 +662,7 @@ struct SettingsView: View {
     @State private var goal = 60.0
     @State private var dream = ""
     @State private var tone = 0
+    @State private var reminderTime = Date()
     @State private var showExporter = false
     @State private var showImporter = false
     @State private var showReset = false
@@ -699,6 +701,22 @@ struct SettingsView: View {
                         }
                         .disabled(newSubject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
+                }
+
+                Section("التذكير اليومي") {
+                    Toggle("ذكّرني أدرس كل يوم", isOn: Binding(
+                        get: { store.reminderEnabled },
+                        set: { enabled in applyReminder(enabled: enabled) }
+                    ))
+                    DatePicker("وقت التذكير", selection: $reminderTime, displayedComponents: .hourAndMinute)
+                        .disabled(!store.reminderEnabled)
+                    Button("حفظ وقت التذكير") {
+                        applyReminder(enabled: store.reminderEnabled)
+                    }
+                    .disabled(!store.reminderEnabled)
+                    Text("التذكير إشعار محلي على الجهاز، ويحتاج السماح بالإشعارات من iOS.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("الدافع") {
@@ -771,6 +789,10 @@ struct SettingsView: View {
                 goal = Double(store.dailyGoal)
                 dream = store.dream
                 tone = store.tone
+                var parts = DateComponents()
+                parts.hour = store.reminderHour
+                parts.minute = store.reminderMinute
+                reminderTime = Calendar.current.date(from: parts) ?? Date()
             }
             .fileExporter(isPresented: $showExporter, document: exportDocument,
                           contentType: .json, defaultFilename: "ilzam-backup") { result in
@@ -801,6 +823,46 @@ struct SettingsView: View {
                 Button("تمام", role: .cancel) { feedback = "" }
             } message: {
                 Text(feedback)
+            }
+        }
+    }
+}
+
+    private func applyReminder(enabled: Bool) {
+        let center = UNUserNotificationCenter.current()
+        guard enabled else {
+            center.removePendingNotificationRequests(withIdentifiers: ["ilzam.daily.reminder"])
+            store.setReminder(enabled: false, hour: store.reminderHour, minute: store.reminderMinute)
+            feedback = "تم إيقاف التذكير اليومي."
+            return
+        }
+        let components = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+        let hour = components.hour ?? 19
+        let minute = components.minute ?? 0
+        Task {
+            do {
+                let allowed = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+                guard allowed else {
+                    store.setReminder(enabled: false, hour: hour, minute: minute)
+                    feedback = "الإشعارات مرفوضة من إعدادات iPhone. فعّلها ثم جرّب مرة ثانية."
+                    return
+                }
+                let content = UNMutableNotificationContent()
+                content.title = "إلزام"
+                content.body = "وقت الدراسة. افتح مادتك وابدأ خطوة جديدة نحو هدفك."
+                content.sound = .default
+                var time = DateComponents()
+                time.hour = hour
+                time.minute = minute
+                let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: true)
+                let request = UNNotificationRequest(identifier: "ilzam.daily.reminder",
+                                                    content: content, trigger: trigger)
+                try await center.add(request)
+                store.setReminder(enabled: true, hour: hour, minute: minute)
+                feedback = String(format: "تم تفعيل التذكير يومياً الساعة %02d:%02d.", hour, minute)
+            } catch {
+                store.setReminder(enabled: false, hour: hour, minute: minute)
+                feedback = "تعذّر جدولة التذكير. تأكد من صلاحية الإشعارات."
             }
         }
     }
