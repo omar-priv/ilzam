@@ -826,7 +826,6 @@ struct SettingsView: View {
             }
         }
     }
-}
 
     private func applyReminder(enabled: Bool) {
         let center = UNUserNotificationCenter.current()
