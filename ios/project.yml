@@ -19,6 +19,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ilzam.study.ios
         PRODUCT_NAME: Ilzam
+        PRODUCT_MODULE_NAME: IlzamIOS
         INFOPLIST_KEY_CFBundleDisplayName: "إلزام"
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.education"
         GENERATE_INFOPLIST_FILE: YES
@@ -34,6 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ilzam.study.ios.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Ilzam.app/Ilzam"
+        BUNDLE_LOADER: "$(TEST_HOST)"
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   IlzamIOS:
